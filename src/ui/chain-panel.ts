@@ -13,6 +13,7 @@ export interface ChainHost {
   setSegmentBars(i: number, bars: number): void;
   setLaps(n: number): void;
   setCountIn(on: boolean, bars: number): void;
+  setSegCountIn(on: boolean, bars: number): void;
   setTempo(plan: TempoPlan | null): void;
   renameChain(name: string): void;
   chainList(): Array<{ id: string; name: string }>;
@@ -42,10 +43,13 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
   const lapsInput = el('input', { type: 'number', class: 'meter-num', min: 0, title: '0 = без остановки', onchange: (e) => host.setLaps(Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value)))) });
   const ciChk = el('input', { type: 'checkbox', onchange: () => host.setCountIn(ciChk.checked, Number(ciBars.value)) }) as HTMLInputElement;
   const ciBars = el('input', { type: 'number', class: 'meter-num', min: CHAIN.COUNTIN_MIN, max: CHAIN.COUNTIN_MAX, onchange: () => host.setCountIn(ciChk.checked, Number(ciBars.value)) }) as HTMLInputElement;
+  const sciChk = el('input', { type: 'checkbox', onchange: () => host.setSegCountIn(sciChk.checked, Number(sciBars.value)) }) as HTMLInputElement;
+  const sciBars = el('input', { type: 'number', class: 'meter-num', min: CHAIN.COUNTIN_MIN, max: CHAIN.COUNTIN_MAX, onchange: () => host.setSegCountIn(sciChk.checked, Number(sciBars.value)) }) as HTMLInputElement;
 
   const settings = el('div', { class: 'tb-row' }, [
     el('span', { class: 'tb-group' }, [el('label', {}, ['КРУГОВ (0=∞)']), lapsInput]),
-    el('span', { class: 'tb-group' }, [el('label', {}, ['COUNT-IN']), ciChk, ciBars, el('span', { class: 'muted' }, ['тактов'])]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['COUNT-IN В НАЧАЛЕ']), ciChk, ciBars, el('span', { class: 'muted' }, ['тактов'])]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['COUNT-IN К СЕГМЕНТУ']), sciChk, sciBars, el('span', { class: 'muted' }, ['тактов · с превью цели'])]),
   ]);
 
   // темп-план
@@ -112,6 +116,8 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
     lapsInput.value = String(c.laps);
     ciChk.checked = c.countIn.on;
     ciBars.value = String(c.countIn.bars);
+    sciChk.checked = c.segCountIn.on;
+    sciBars.value = String(c.segCountIn.bars);
 
     tChk.checked = c.tempo !== null;
     const t = c.tempo;

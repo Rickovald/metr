@@ -14,7 +14,6 @@ import { type Chain, type TempoPlan, defaultChain } from './core/chain';
 import { computeOffset } from './core/calibration';
 import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
-import type { TransportKind } from './audio/transport';
 import type { HitSource, PlayerHit } from './audio/input/types';
 import { TapSource } from './audio/input/tap';
 import { MicSource, listInputs, requestPermission, type InputDevice, type ChannelSel } from './audio/input/mic';
@@ -28,14 +27,14 @@ import { createCheckPanel, type CheckMode } from './ui/check-panel';
 import { showReportModal } from './ui/report-modal';
 import { el } from './ui/dom';
 import {
-  saveCurrent, loadCurrent, savePresets, loadPresets, saveTransport, loadTransport,
+  saveCurrent, loadCurrent, savePresets, loadPresets,
   saveJson, loadJson, downloadJson, pickJsonFile, pickAudioFile,
 } from './ui/storage';
 
 const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4', 'Сэмпл'];
 const MS = 1000;
 
-interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; currentTargetId: string; }
+interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; guideMode: 'all' | 'countin'; currentTargetId: string; }
 interface CheckState { strictnessIdx: number; realtime: boolean; dyn: boolean; micDevice: string; micChannel: ChannelSel; micSens: number; }
 
 // ── Состояние ──
@@ -43,7 +42,8 @@ let pattern: Pattern = loadInitialPattern();
 let lastLevel: number = LEVEL.DEFAULT;
 let presets: Preset[] = loadPresets();
 
-const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, currentTargetId: '' };
+const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, guideMode: 'all', currentTargetId: '' };
+if (!uiState.guideMode) uiState.guideMode = 'all';
 let targets: Target[] = loadTargets();
 let chain: Chain = loadChainState();
 let chainLib: ChainFile[] = loadJson<ChainFile[]>('metr.chainlib') ?? [];
@@ -64,9 +64,9 @@ let hadResults = false;
 
 const engine = new Engine(pattern);
 engine.setGuide(uiState.guideOn, uiState.guideVol);
+engine.setGuideMode(uiState.guideMode);
 engine.setStrictness(cs.strictnessIdx);
 engine.setDynCheck(cs.dyn);
-applyPersistedTransport();
 
 // ── DOM ──
 const app = document.getElementById('app')!;
@@ -127,6 +127,8 @@ const editor = createTargetEditor(editorBox, {
   guideOn: () => uiState.guideOn,
   guideVol: () => uiState.guideVol,
   setGuide(on, vol) { uiState.guideOn = on; uiState.guideVol = vol; engine.setGuide(on, vol); persistUi(); },
+  guideMode: () => uiState.guideMode,
+  setGuideMode(m) { uiState.guideMode = m; engine.setGuideMode(m); persistUi(); editor.refresh(); },
 });
 
 const chainPanel = createChainPanel(chainBox, {
@@ -139,6 +141,7 @@ const chainPanel = createChainPanel(chainBox, {
   setSegmentBars(i, bars) { const s = chain.segments[i]; if (s) s.bars = bars; persistChain(); chainPanel.refresh(); },
   setLaps(n) { chain.laps = n; persistChain(); },
   setCountIn(on, bars) { chain.countIn = { on, bars }; persistChain(); },
+  setSegCountIn(on, bars) { chain.segCountIn = { on, bars }; persistChain(); },
   setTempo(plan: TempoPlan | null) { chain.tempo = plan; persistChain(); },
   renameChain(name) { chain.name = name; persistChain(); },
   chainList: () => chainLib.map((c) => ({ id: c.id, name: c.name })),
@@ -182,8 +185,6 @@ const presetsUi = createPresets(presetEl, {
 });
 
 const diag = createDiagnostics(diagEl, {
-  transportKind: () => engine.transportKind(),
-  setTransportKind(k: TransportKind) { engine.setTransportKind(k); saveTransport(k); },
   probeStats: () => engine.probeStats(),
   resetProbe: () => engine.resetProbe(),
 });
@@ -213,7 +214,7 @@ function clickPositionTick(): number | null {
 }
 function targetPositionTick(): number | null {
   const cp = engine.chainPosition();
-  if (cp && cp.meta.iter.phase === 'seg' && cp.meta.iter.target === uiState.currentTargetId) return cp.tickInBar;
+  if (cp && (cp.meta.iter.phase === 'seg' || cp.meta.iter.phase === 'segcountin') && cp.meta.iter.target === uiState.currentTargetId) return cp.tickInBar;
   return null;
 }
 
@@ -238,6 +239,7 @@ function statusTick(): void {
   if (cp) {
     const it = cp.meta.iter;
     if (it.phase === 'countin') chainPanel.setStatus(`Отсчёт… ${it.n + 1} · ${Math.round(it.bpm)} BPM`);
+    else if (it.phase === 'segcountin') chainPanel.setStatus(`Подготовка → сегмент ${it.segIndex + 1}/${chain.segments.length} (${targetName(it.target)}) · превью · такт ${cp.barInSeg + 1}/${it.bars} · ${Math.round(it.bpm)} BPM`);
     else {
       const laps = chain.laps > 0 ? `/${chain.laps}` : '';
       chainPanel.setStatus(`Круг ${it.lap + 1}${laps} · сегмент ${it.segIndex + 1}/${chain.segments.length} (${targetName(it.target)}) · такт ${cp.barInSeg + 1}/${it.bars} · ${Math.round(it.bpm)} BPM`);
@@ -247,7 +249,7 @@ function statusTick(): void {
 }
 
 function onSegment(meta: SegMeta | null): void {
-  if (meta && meta.iter.phase === 'seg' && byId(meta.iter.target)) { uiState.currentTargetId = meta.iter.target; editor.refresh(); editor.clearMarks(); }
+  if (meta && (meta.iter.phase === 'seg' || meta.iter.phase === 'segcountin') && byId(meta.iter.target)) { uiState.currentTargetId = meta.iter.target; editor.refresh(); editor.clearMarks(); }
 }
 
 function onCheckResult(r: Result): void {
@@ -416,7 +418,6 @@ function persistCalib(): void { saveJson('metr.calib', calibOffsets); }
 function loadInitialPattern(): Pattern { const raw = loadCurrent(); if (raw) { const res = parseClick(raw); if (res.ok) return res.pattern; } return defaultPattern(); }
 function loadTargets(): Target[] { const arr = loadJson<unknown[]>('metr.targets'); if (!Array.isArray(arr)) return []; const out: Target[] = []; for (const raw of arr) { const r = parseTarget(raw); if (r.ok) out.push(r.target); } return out; }
 function loadChainState(): Chain { const raw = loadJson<unknown>('metr.chain'); if (raw) { const r = parseChain(raw); if (r.ok) return r.chain; } return defaultChain(uid('c')); }
-function applyPersistedTransport(): void { const k = loadTransport(); if (k === 'deadon' || k === 'lookahead') engine.setTransportKind(k); }
 
 // ── Утилиты ──
 function mkPanel(name: string): HTMLDivElement { const d = document.createElement('div'); d.className = `panel panel-${name}`; return d; }

@@ -8,7 +8,7 @@ const seg = (target: string, bars: number) => ({ target, bars });
 function chain(partial: Partial<Chain>): Chain {
   return {
     id: 'c', name: 'c', segments: [], laps: 0,
-    countIn: { on: false, bars: 1 }, tempo: null, ...partial,
+    countIn: { on: false, bars: 1 }, segCountIn: { on: false, bars: 1 }, tempo: null, ...partial,
   };
 }
 
@@ -71,6 +71,16 @@ describe('describeIteration', () => {
     // 1 + 2 круга × 2 = 5 итераций (0..4); индекс 5 → null
     expect(describeIteration(c, 0, 5)).toBe(null);
   });
+  it('count-in к сегменту: превью перед каждым сегментом', () => {
+    const c = chain({ segments: [seg('a', 5), seg('b', 4)], laps: 1, segCountIn: { on: true, bars: 2 } });
+    // последовательность: [превью a][seg a][превью b][seg b]
+    expect(describeIteration(c, 120, 0)).toMatchObject({ phase: 'segcountin', segIndex: 0, target: 'a', bars: 2 });
+    expect(describeIteration(c, 120, 1)).toMatchObject({ phase: 'seg', segIndex: 0, target: 'a', bars: 5 });
+    expect(describeIteration(c, 120, 2)).toMatchObject({ phase: 'segcountin', segIndex: 1, target: 'b', bars: 2 });
+    expect(describeIteration(c, 120, 3)).toMatchObject({ phase: 'seg', segIndex: 1, target: 'b', bars: 4 });
+    expect(describeIteration(c, 120, 4)).toBe(null); // laps=1 закончился
+  });
+
   it('пустая цепочка — сегментов нет', () => {
     expect(describeIteration(chain({ segments: [] }), 120, 0)).toBe(null);
   });

@@ -186,7 +186,7 @@ function validateTargetNote(n: unknown, i: number, bar: number, out: Note[], err
 export interface ChainFile {
   app: typeof APP; kind: 'chain'; version: number;
   id: string; name: string;
-  segments: Segment[]; laps: number; countIn: CountIn; tempo: TempoPlan | null;
+  segments: Segment[]; laps: number; countIn: CountIn; segCountIn: CountIn; tempo: TempoPlan | null;
   click?: ClickFile; // опционально, самодостаточный бандл
   targets?: TargetFile[]; // цели, на которые ссылается цепочка
 }
@@ -195,7 +195,7 @@ export function serializeChain(c: Chain): Omit<ChainFile, 'click' | 'targets'> {
   return {
     app: APP, kind: 'chain', version: CHAIN_VERSION, id: c.id, name: c.name,
     segments: c.segments.map((s) => ({ ...s })), laps: c.laps,
-    countIn: { ...c.countIn }, tempo: c.tempo ? { ...c.tempo } : null,
+    countIn: { ...c.countIn }, segCountIn: { ...c.segCountIn }, tempo: c.tempo ? { ...c.tempo } : null,
   };
 }
 
@@ -225,6 +225,7 @@ export function parseChain(raw: unknown): ChainResult {
   const segments = parseSegments(raw.segments, errors);
   const laps = Math.max(0, Math.floor(numOr(raw.laps, CHAIN.LAPS_DEFAULT)));
   const countIn = parseCountIn(raw.countIn);
+  const segCountIn = parseCountIn(raw.segCountIn);
   const tempo = parseTempo(raw.tempo, errors);
 
   const targets: Target[] = [];
@@ -240,7 +241,7 @@ export function parseChain(raw: unknown): ChainResult {
     if (r.ok) click = r.pattern; else errors.push(`click: ${r.errors.join('; ')}`);
   }
   if (errors.length) return { ok: false, errors };
-  return { ok: true, chain: { id, name, segments, laps, countIn, tempo }, targets, click };
+  return { ok: true, chain: { id, name, segments, laps, countIn, segCountIn, tempo }, targets, click };
 }
 
 function parseSegments(v: unknown, errors: string[]): Segment[] {

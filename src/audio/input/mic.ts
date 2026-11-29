@@ -2,9 +2,10 @@
  * Источник «Микрофон»: выбор системного входа (микрофон, аудиокарта) и конкретного
  * входа карты или всех входов сразу. Детектор атак — в AudioWorklet.
  */
-import { DETECTOR } from '../../config/constants';
 import type { HitSource, PlayerHit } from './types';
-import { ONSET_PROCESSOR_NAME, ONSET_PROCESSOR_SRC } from './onset-worklet';
+import ONSET_SRC from 'virtual:onset-worklet';
+
+const ONSET_NAME = 'metr-onset';
 
 export interface InputDevice { deviceId: string; label: string; }
 
@@ -55,7 +56,7 @@ export class MicSource implements HitSource {
       },
     });
     if (!MicSource.moduleReady.has(this.ctx)) {
-      const blob = new Blob([ONSET_PROCESSOR_SRC], { type: 'application/javascript' });
+      const blob = new Blob([ONSET_SRC], { type: 'application/javascript' });
       this.url = URL.createObjectURL(blob);
       await this.ctx.audioWorklet.addModule(this.url);
       MicSource.moduleReady.add(this.ctx);
@@ -63,10 +64,10 @@ export class MicSource implements HitSource {
     const track = this.stream.getAudioTracks()[0];
     this.chCount = Math.max(1, track?.getSettings().channelCount ?? 1);
     this.src = this.ctx.createMediaStreamSource(this.stream);
-    this.node = new AudioWorkletNode(this.ctx, ONSET_PROCESSOR_NAME, {
+    this.node = new AudioWorkletNode(this.ctx, ONSET_NAME, {
       numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1,
       channelCountMode: 'explicit', channelInterpretation: 'discrete',
-      processorOptions: { sens: this.sens, guardMs: DETECTOR.GUARD_MS, hop: DETECTOR.HOP, threshWindowMs: DETECTOR.THRESH_WINDOW_MS },
+      processorOptions: { sens: this.sens },
     });
     this.node.port.onmessage = (e: MessageEvent) => {
       const d = e.data;

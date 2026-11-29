@@ -11,13 +11,13 @@ import { preset as strictnessPreset, windows } from '../core/strictness';
 import { buildReport } from '../core/report';
 import { VoicePool } from './synth';
 import {
-  createTransport, Probe, type Transport, type TransportKind,
+  createTransport, Probe, type Transport,
   type LoopSchedule, type ProbeStats, type FiredEvent, type SchedEvent, type ProgramSegment,
 } from './transport';
 
 export type Bus = 'master' | 'guide';
 export interface ExpectInfo { stepSec: number; maxSec: number; level: number; meta: SegPos; }
-export interface Hit { buffer: AudioBuffer; bus: Bus; expect?: ExpectInfo; }
+export interface Hit { buffer?: AudioBuffer; bus: Bus; expect?: ExpectInfo; }
 export type ClickPayload = Hit[];
 
 export interface SegMeta { iter: Iter; segTicks: number; targetBar: number; }
@@ -50,13 +50,13 @@ export class Engine {
   private guideGain: GainNode;
   private transport!: Transport<ClickPayload>;
   private probe!: Probe<ClickPayload>;
-  private kind: TransportKind;
 
   private program: ((index: number) => ProgramSegment<ClickPayload> | null) | null = null;
   private curMeta: SegMeta | null = null;
   private segCb: ((meta: SegMeta | null) => void) | null = null;
   private endCb: (() => void) | null = null;
   private guideOn: boolean = GUIDE.ON_DEFAULT;
+  private guideMode: 'all' | 'countin' = 'all';
 
   // проверка
   private checkActive = false;
@@ -77,14 +77,13 @@ export class Engine {
     this.guideGain = this.ctx.createGain();
     this.guideGain.gain.value = this.guideOn ? GUIDE.VOL_DEFAULT : 0;
     this.guideGain.connect(this.ctx.destination);
-    this.kind = TIMING.TRANSPORT_DEFAULT;
     this.makeChain();
   }
 
   audioContext(): AudioContext { return this.ctx; }
 
   private makeChain(): void {
-    const t = createTransport<ClickPayload>(this.kind, this.ctx, TIMING.PPQ, this.pattern.bpm);
+    const t = createTransport<ClickPayload>(this.ctx, TIMING.PPQ, this.pattern.bpm);
     this.probe = new Probe<ClickPayload>(t, () => this.ctx.currentTime, this.pattern.bpm, TIMING.PPQ);
     this.transport = this.probe;
     this.transport.onFire((e) => this.fire(e));
@@ -96,10 +95,12 @@ export class Engine {
 
   private fire(e: FiredEvent<ClickPayload>): void {
     for (const hit of e.payload) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = hit.buffer;
-      src.connect(hit.bus === 'guide' ? this.guideGain : this.master);
-      src.start(e.audioTime);
+      if (hit.buffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = hit.buffer;
+        src.connect(hit.bus === 'guide' ? this.guideGain : this.master);
+        src.start(e.audioTime);
+      }
       if (this.checkActive && hit.expect) this.registerExpected(e.audioTime, hit.expect);
     }
   }
@@ -140,34 +141,48 @@ export class Engine {
         bpm: iter.bpm, meta: { iter, segTicks: loopTicks, targetBar: loopTicks } satisfies SegMeta,
       };
     }
+    // seg | segcountin
     const target = targets.get(iter.target);
     const targetBar = target ? barTicks(target.meter) : this.clickBarTicks();
     const segTicks = iter.bars * targetBar;
     const map = new Map<number, Hit[]>();
     for (const ev of this.clickEvents(segTicks)) map.set(ev.tick, [...(map.get(ev.tick) ?? []), ...ev.payload]);
-    if (target) this.addGuide(map, target, iter, targetBar, segTicks);
+    if (target) {
+      const checked = iter.phase === 'seg';                  // проверяем только реальный сегмент
+      const sound = this.guideOn && (iter.phase === 'segcountin' || this.guideMode === 'all');
+      this.addGuide(map, target, { lap: iter.lap, segIndex: iter.segIndex, bars: iter.bars, bpm: iter.bpm }, targetBar, segTicks, sound, checked);
+    }
     return {
       schedule: { loopTicks: segTicks, ppqn: TIMING.PPQ, events: toEvents(map) },
       bpm: iter.bpm, meta: { iter, segTicks, targetBar } satisfies SegMeta,
     };
   }
 
-  private addGuide(map: Map<number, Hit[]>, target: Pattern, iter: Iter & { phase: 'seg' }, targetBar: number, segTicks: number): void {
+  private addGuide(
+    map: Map<number, Hit[]>, target: Pattern,
+    seg: { lap: number; segIndex: number; bars: number; bpm: number },
+    targetBar: number, segTicks: number, sound: boolean, checked: boolean,
+  ): void {
+    if (!sound && !checked) return;
     const g = this.pool.guide();
-    const spt = secPerTick(iter.bpm);
+    const spt = secPerTick(seg.bpm);
     const gaps = halfGaps(target.notes.map((n) => n.tick), targetBar);
-    for (let b = 0; b < iter.bars; b++) {
+    for (let b = 0; b < seg.bars; b++) {
       for (const n of target.notes) {
         const local = b * targetBar + n.tick;
         if (local >= segTicks) continue;
-        const step = stepTicks(parseGridKey(n.grid));
-        const expect: ExpectInfo = {
-          stepSec: step * spt,
-          maxSec: (gaps.get(n.tick) ?? step / 2) * spt,
-          level: n.level,
-          meta: { lap: iter.lap, segIndex: iter.segIndex, barInSeg: b, noteTick: n.tick },
-        };
-        push(map, local, { buffer: g, bus: 'guide', expect });
+        const hit: Hit = { bus: 'guide' };
+        if (sound) hit.buffer = g;
+        if (checked) {
+          const step = stepTicks(parseGridKey(n.grid));
+          hit.expect = {
+            stepSec: step * spt,
+            maxSec: (gaps.get(n.tick) ?? step / 2) * spt,
+            level: n.level,
+            meta: { lap: seg.lap, segIndex: seg.segIndex, barInSeg: b, noteTick: n.tick },
+          };
+        }
+        push(map, local, hit);
       }
     }
   }
@@ -178,6 +193,7 @@ export class Engine {
   setMaster(m: number): void { this.pattern.master = m; this.master.gain.value = m; }
   setGuide(on: boolean, vol: number): void { this.guideOn = on; this.guideGain.gain.value = on ? vol : 0; }
   guideEnabled(): boolean { return this.guideOn; }
+  setGuideMode(m: 'all' | 'countin'): void { this.guideMode = m; }
   async resume(): Promise<void> { if (this.ctx.state !== 'running') await this.ctx.resume(); }
 
   async play(): Promise<void> {
@@ -231,6 +247,8 @@ export class Engine {
   /** Удар игрока: time в шкале ctx, peakDb для динамики (микрофон). */
   onPlayerHit(time: number, peakDb?: number): void {
     if (!this.checkActive) return;
+    const phase = this.curMeta?.iter.phase;
+    if (phase === 'countin' || phase === 'segcountin') return; // во время отсчёта не проверяем
     let level: number | undefined;
     if (this.dynCheck && peakDb !== undefined) { this.dynRange.add(peakDb); level = this.dynRange.toLevel(peakDb); }
     const r = this.matcher.onHit(time, level);
@@ -256,17 +274,7 @@ export class Engine {
     return this.ctx.currentTime - (performance.now() - perfMs) / 1000;
   }
 
-  // ── Диагностика (H1) ──
-  transportKind(): TransportKind { return this.kind; }
-  setTransportKind(kind: TransportKind): void {
-    if (kind === this.kind) return;
-    const wasPlaying = this.transport.playing;
-    const wasChain = this.program !== null;
-    this.transport.stop();
-    this.kind = kind;
-    this.makeChain();
-    if (wasPlaying) { if (wasChain) this.transport.start(); else void this.play(); }
-  }
+  // ── Диагностика (H1 закрыта в пользу самописного планировщика) ──
   probeStats(): ProbeStats { return this.probe.stats(); }
   resetProbe(): void { this.probe.reset(); }
 

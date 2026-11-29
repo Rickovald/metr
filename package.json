@@ -12,9 +12,6 @@
     "test:watch": "vitest",
     "lint": "eslint ."
   },
-  "dependencies": {
-    "dead-on": "^2.3.0"
-  },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.20.0",
     "@typescript-eslint/parser": "^8.20.0",

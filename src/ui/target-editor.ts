@@ -27,6 +27,8 @@ export interface TargetEditorHost {
   guideOn(): boolean;
   guideVol(): number;
   setGuide(on: boolean, vol: number): void;
+  guideMode(): 'all' | 'countin';
+  setGuideMode(m: 'all' | 'countin'): void;
 }
 
 export function createTargetEditor(container: HTMLElement, host: TargetEditorHost) {
@@ -35,6 +37,7 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
 
   const guideChk = el('input', { type: 'checkbox', onchange: (e) => host.setGuide((e.target as HTMLInputElement).checked, host.guideVol()) }) as HTMLInputElement;
   const guideVol = el('input', { type: 'range', class: 'master-range', min: 0, max: PCT, step: 1, oninput: (e) => host.setGuide(host.guideOn(), Number((e.target as HTMLInputElement).value) / PCT) });
+  const guideModeWrap = el('span', { class: 'seg' });
 
   const head = el('div', { class: 'tb-row' }, [
     el('label', {}, ['ЦЕЛЬ']), selector, nameInput,
@@ -42,7 +45,7 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
     el('button', { class: 'btn btn-x', title: 'Удалить цель', onclick: () => host.deleteTarget(host.currentTarget().id) }, ['×']),
     el('button', { class: 'btn', onclick: () => host.exportTarget() }, ['Экспорт']),
     el('button', { class: 'btn', onclick: () => host.importTarget() }, ['Импорт']),
-    el('span', { class: 'tb-group' }, [el('label', {}, ['GUIDE']), guideChk, guideVol]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['GUIDE']), guideChk, guideVol, guideModeWrap]),
   ]);
 
   const gc = createGridControls({
@@ -74,6 +77,12 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
     if (document.activeElement !== nameInput) nameInput.value = t.name;
     guideChk.checked = host.guideOn();
     guideVol.value = String(Math.round(host.guideVol() * PCT));
+    clear(guideModeWrap);
+    const gm = host.guideMode();
+    guideModeWrap.append(
+      el('button', { class: gm === 'countin' ? 'seg-btn active' : 'seg-btn', onclick: () => host.setGuideMode('countin') }, ['только count-in']),
+      el('button', { class: gm === 'all' ? 'seg-btn active' : 'seg-btn', onclick: () => host.setGuideMode('all') }, ['всегда']),
+    );
     gc.refresh();
     roll.update({ pattern: t.pattern, voices: 1, labels: ['Удар'] });
   }

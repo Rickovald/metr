@@ -1,0 +1,72 @@
+import { describe, it, expect } from 'vitest';
+import { OnsetDetector, type Onset } from './onset-core';
+
+const SR = 48000;
+const HOP = 128;
+
+/** Прогнать весь сигнал через детектор блоками по HOP. */
+function run(signal: Float32Array, sens = 1): Onset[] {
+  const det = new OnsetDetector(SR, sens);
+  const out: Onset[] = [];
+  for (let i = 0; i < signal.length; i += HOP) {
+    const block = signal.subarray(i, Math.min(i + HOP, signal.length));
+    for (const o of det.process(block, i / SR)) out.push(o);
+  }
+  return out;
+}
+
+function silence(sec: number): Float32Array { return new Float32Array(Math.round(sec * SR)); }
+
+function tone(freq: number, sec: number, amp = 0.3): Float32Array {
+  const n = Math.round(sec * SR); const a = new Float32Array(n);
+  for (let i = 0; i < n; i++) a[i] = amp * Math.sin((2 * Math.PI * freq * i) / SR);
+  return a;
+}
+
+function pluck(freq: number, sec: number, amp = 0.5): Float32Array {
+  const n = Math.round(sec * SR); const a = new Float32Array(n);
+  const fade = Math.round(0.01 * SR); // плавный спад в конце, без разрыва
+  for (let i = 0; i < n; i++) {
+    const env = Math.exp(-i / (0.08 * SR));
+    const rel = i > n - fade ? (n - i) / fade : 1;
+    a[i] = amp * env * rel * Math.sin((2 * Math.PI * freq * i) / SR);
+  }
+  return a;
+}
+
+function concat(parts: Float32Array[]): Float32Array {
+  const n = parts.reduce((s, p) => s + p.length, 0);
+  const out = new Float32Array(n); let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+describe('OnsetDetector', () => {
+  it('серия щипков → по одной атаке на щипок', () => {
+    const parts = [silence(0.3)];
+    for (let k = 0; k < 6; k++) { parts.push(pluck(330, 0.18)); parts.push(silence(0.32)); }
+    const onsets = run(concat(parts));
+    expect(onsets.length).toBeGreaterThanOrEqual(5);
+    expect(onsets.length).toBeLessThanOrEqual(7);
+  });
+
+  it('ровный сустейн → одна атака, а не поток', () => {
+    const onsets = run(concat([silence(0.3), tone(440, 1.5)]));
+    expect(onsets.length).toBeGreaterThanOrEqual(1);
+    expect(onsets.length).toBeLessThanOrEqual(2); // ключевое: сустейн не детектится повторно
+  });
+
+  it('легато (смена высоты без пауз) → атака на каждую ноту, не десятки', () => {
+    const freqs = [330, 392, 440, 494, 523, 587];
+    const onsets = run(concat([silence(0.3), ...freqs.map((f) => tone(f, 0.3))]));
+    expect(onsets.length).toBeGreaterThanOrEqual(5);
+    expect(onsets.length).toBeLessThanOrEqual(9); // не «весь плотный звук как удары»
+  });
+
+  it('тихий шум → почти нет ложных', () => {
+    const n = Math.round(2 * SR); const a = new Float32Array(n);
+    for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * 0.003; // ниже FLOOR
+    const onsets = run(a);
+    expect(onsets.length).toBeLessThanOrEqual(2);
+  });
+});

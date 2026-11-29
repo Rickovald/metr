@@ -3,7 +3,6 @@ import type { ClickFile, Preset } from '../core/io';
 
 const KEY_PATTERN = 'metr.pattern';
 const KEY_PRESETS = 'metr.presets';
-const KEY_TRANSPORT = 'metr.transport';
 
 export function saveCurrent(file: ClickFile): void {
   try { localStorage.setItem(KEY_PATTERN, JSON.stringify(file)); } catch { /* quota */ }
@@ -20,10 +19,15 @@ export function loadPresets(): Preset[] {
   const v = s ? safeParse(s) : null;
   return Array.isArray(v) ? (v as Preset[]) : [];
 }
-export function saveTransport(kind: string): void {
-  try { localStorage.setItem(KEY_TRANSPORT, kind); } catch { /* quota */ }
+
+export function saveJson(key: string, val: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* quota */ }
 }
-export function loadTransport(): string | null { return localStorage.getItem(KEY_TRANSPORT); }
+export function loadJson<T>(key: string): T | null {
+  const s = localStorage.getItem(key);
+  if (!s) return null;
+  try { return JSON.parse(s) as T; } catch { return null; }
+}
 
 function safeParse(s: string): unknown { try { return JSON.parse(s); } catch { return null; } }
 
@@ -41,8 +45,7 @@ export function downloadJson(obj: unknown, filename: string): void {
 export function pickJsonFile(): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'application/json,.json';
+    input.type = 'file'; input.accept = 'application/json,.json';
     input.onchange = () => {
       const file = input.files?.[0];
       if (!file) { reject(new Error('Файл не выбран')); return; }
@@ -59,8 +62,7 @@ export function pickJsonFile(): Promise<unknown> {
 export function pickAudioFile(): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'audio/*';
+    input.type = 'file'; input.accept = 'audio/*';
     input.onchange = () => {
       const file = input.files?.[0];
       if (!file) { reject(new Error('Файл не выбран')); return; }
@@ -68,14 +70,4 @@ export function pickAudioFile(): Promise<ArrayBuffer> {
     };
     input.click();
   });
-}
-
-// ── Универсальные JSON-ключи (цели, цепочки, состояние UI) ──
-export function saveJson(key: string, val: unknown): void {
-  try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* quota */ }
-}
-export function loadJson<T>(key: string): T | null {
-  const s = localStorage.getItem(key);
-  if (!s) return null;
-  try { return JSON.parse(s) as T; } catch { return null; }
 }

@@ -34,7 +34,7 @@ describe('chain roundtrip + бандл', () => {
   const chain: Chain = {
     id: 'c1', name: 'Разминка',
     segments: [{ target: 't1', bars: 5 }, { target: 't2', bars: 4 }],
-    laps: 3, countIn: { on: true, bars: 2 },
+    laps: 3, countIn: { on: true, bars: 2 }, segCountIn: { on: false, bars: 1 },
     tempo: { start: 90, everyLaps: 2, delta: 5, max: 130 },
   };
 
