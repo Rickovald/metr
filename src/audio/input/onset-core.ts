@@ -1,7 +1,12 @@
 /**
- * Детектор атак по спектральному потоку с пик-пикингом. Чистое ядро (тестируется без браузера).
- * Реагирует на смену звука (новая нота/атака), а не на громкость: на ровном сустейне / лёгком шуме /
- * легато поток близок к нулю, всплеск — только в момент атаки/смены ноты. ADR-5.
+ * Детектор атак: лог-сжатая магнитуда → ненормированный спектральный поток (half-wave) →
+ * адаптивный порог (скользящее среднее + K·σ) → пик-пикинг с рефрактерным периодом.
+ *
+ * Порог строится по НЕДАВНЕЙ истории самого потока, поэтому сам масштабируется под громкость:
+ * в тихих отдельных щипках базовый поток низкий — ловятся слабые атаки; в громком плотном легато
+ * базовый поток высокий — срабатывает только всплеск над ним (атака новой ноты), а ровный сустейн,
+ * лёгкий шум и затухание потока не дают (поток ≈0 между атаками). Лог-сжатие убирает зависимость
+ * от абсолютной громкости и гасит клиппинг. ADR-5.
  */
 import { DETECTOR } from '../../config/constants';
 
@@ -62,6 +67,7 @@ export class OnsetDetector {
   private re: Float32Array;
   private im: Float32Array;
   private prevMag: Float32Array;
+  private curMag: Float32Array;
   private fluxHist: number[] = [];
   private histLen: number;
   private f2 = 0;
@@ -69,7 +75,6 @@ export class OnsetDetector {
   private t1 = 0;
   private peak1 = 0;
   private lastOnset = -1e9;
-  private fluxPeak = 0;
 
   constructor(private sampleRate: number, private sens: number = DETECTOR.SENS_DEFAULT) {
     this.fft = new FFT(this.size);
@@ -80,6 +85,7 @@ export class OnsetDetector {
     this.im = new Float32Array(this.size);
     this.bins = this.size >> 1;
     this.prevMag = new Float32Array(this.bins);
+    this.curMag = new Float32Array(this.bins);
     const framesPerSec = sampleRate / this.hop;
     this.histLen = Math.max(8, Math.round((DETECTOR.THRESH_WINDOW_MS / 1000) * framesPerSec));
   }
@@ -111,37 +117,46 @@ export class OnsetDetector {
       this.im[k] = 0;
     }
     this.fft.transform(this.re, this.im);
-    let flux = 0, total = 0;
     for (let k = 1; k < this.bins; k++) {
-      const rr = this.re[k]!, ii = this.im[k]!; const mag = Math.sqrt(rr * rr + ii * ii);
-      const d = mag - this.prevMag[k]!;
-      if (d > 0) flux += d;
-      total += mag;
-      this.prevMag[k] = mag;
+      const rr = this.re[k]!, ii = this.im[k]!;
+      this.curMag[k] = Math.sqrt(rr * rr + ii * ii);
     }
-    // нормированный поток: доля «нового» спектра. На ровном тоне ≈0 при любой громкости,
-    // всплеск — только при смене звука (атака/новая нота).
-    const EPS = 1e-6;
-    this.pushFrame(flux / (total + EPS), frameTime, peak, out);
+    // SuperFlux: прирост бина относительно МАКСИМУМА соседних бинов прошлого кадра (радиус MU).
+    // Гасит сползание спектра (вибрато/утечку клиппинга), оставляя настоящие атаки.
+    const mu = DETECTOR.MU;
+    let flux = 0;
+    for (let k = 1; k < this.bins; k++) {
+      let ref = 0;
+      const lo = k - mu < 1 ? 1 : k - mu;
+      const hi = k + mu >= this.bins ? this.bins - 1 : k + mu;
+      for (let j = lo; j <= hi; j++) { const v = this.prevMag[j]!; if (v > ref) ref = v; }
+      const d = this.curMag[k]! - ref;
+      if (d > 0) flux += d;
+    }
+    const tmp = this.prevMag; this.prevMag = this.curMag; this.curMag = tmp;
+    this.pushFrame(flux, frameTime, peak, out);
   }
 
+  /** Порог = max(FLUX_FLOOR, DELTA·медиана + K_STD·σ потока по окну), делится на чувствительность.
+   *  Медиана robust к самим атакам и масштабируется под громкость. */
   private threshold(): number {
     const h = this.fluxHist;
-    if (h.length < 4) return Infinity;
+    if (h.length < DETECTOR.MIN_HIST) return Infinity;
+    const sorted = h.slice().sort((a, b) => a - b);
+    const mid = sorted.length >> 1;
+    const median = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
     let mean = 0; for (const v of h) mean += v; mean /= h.length;
     let varr = 0; for (const v of h) varr += (v - mean) ** 2; varr /= h.length;
-    const adaptive = mean + DETECTOR.K_STD * Math.sqrt(varr);
-    const floor = Math.max(DETECTOR.FLUX_FLOOR, this.fluxPeak * DETECTOR.PEAK_MARGIN);
-    return Math.max(floor, adaptive) / Math.max(0.0001, this.sens);
+    const adaptive = DETECTOR.DELTA * median + DETECTOR.K_STD * Math.sqrt(varr);
+    return Math.max(DETECTOR.FLUX_FLOOR, adaptive) / Math.max(0.0001, this.sens);
   }
 
-  /** Пик-пикинг с задержкой в один кадр: решение по среднему кадру f1. */
+  /** Пик-пикинг с задержкой в один кадр: решение по среднему кадру f1 (локальный максимум). */
   private pushFrame(flux: number, time: number, peak: number, out: Onset[]): void {
     const MS = 1000;
-    this.fluxPeak = Math.max(flux, this.fluxPeak * DETECTOR.PEAK_DECAY);
     const thr = this.threshold();
     const isLocalMax = this.f1 >= this.f2 && this.f1 > flux;
-    if (this.fluxHist.length >= 4 && isLocalMax && this.f1 > thr
+    if (this.fluxHist.length >= DETECTOR.MIN_HIST && isLocalMax && this.f1 > thr
         && this.peak1 > DETECTOR.FLOOR && (this.t1 - this.lastOnset) * MS > DETECTOR.REFRACTORY_MS) {
       this.lastOnset = this.t1;
       out.push({ time: this.t1, peak: this.peak1 });

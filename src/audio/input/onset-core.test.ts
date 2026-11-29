@@ -41,6 +41,18 @@ function concat(parts: Float32Array[]): Float32Array {
   return out;
 }
 
+
+function clip(a: Float32Array, lim = 1): Float32Array {
+  const o = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) { const v = a[i]!; o[i] = v > lim ? lim : v < -lim ? -lim : v; }
+  return o;
+}
+/** Громкая плотная игра: непрерывный тон со сменой нот без пауз (легато/гаммы). */
+function loudLegato(amp: number, clipLim = 1): Float32Array {
+  const freqs = [196, 220, 247, 262, 294, 330, 349, 392];
+  return clip(concat([silence(0.2), ...freqs.map((f) => tone(f, 0.25, amp))]), clipLim);
+}
+
 describe('OnsetDetector', () => {
   it('серия щипков → по одной атаке на щипок', () => {
     const parts = [silence(0.3)];
@@ -68,5 +80,23 @@ describe('OnsetDetector', () => {
     for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * 0.003; // ниже FLOOR
     const onsets = run(a);
     expect(onsets.length).toBeLessThanOrEqual(2);
+  });
+
+  it('ГРОМКАЯ плотная игра (легато на большой громкости) → ловит атаки, не глохнет', () => {
+    // регрессия: при плотном громком звуке детектор обязан выдавать атаки (а не ноль)
+    const onsets = run(loudLegato(0.9));
+    expect(onsets.length).toBeGreaterThanOrEqual(5);
+    expect(onsets.length).toBeLessThanOrEqual(11);
+  });
+
+  it('громкая игра с клиппингом → всё равно ловит атаки', () => {
+    const onsets = run(loudLegato(1.6, 1));
+    expect(onsets.length).toBeGreaterThanOrEqual(5);
+    expect(onsets.length).toBeLessThanOrEqual(11);
+  });
+
+  it('держащаяся громкая клиппованная нота → не «пулемёт»', () => {
+    const onsets = run(clip(concat([silence(0.2), tone(110, 1.5, 1.6)]), 1));
+    expect(onsets.length).toBeLessThanOrEqual(3);
   });
 });
