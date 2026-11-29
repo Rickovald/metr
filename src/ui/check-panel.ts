@@ -48,6 +48,9 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     calibBtn, reportBtn,
   ]);
 
+  // Живая диагностика связки «удар → сопоставление» (видна при включённой проверке)
+  const checkDbg = el('div', { class: 'check-dbg muted' }, ['—']);
+
   // Кнопка для ударов
   const tapButton = el('button', { class: 'tap-button' }, ['СТУЧИ ЗДЕСЬ (или любая клавиша, кроме пробела)']);
   const buttonArea = el('div', { class: 'check-area' }, [tapButton]);
@@ -73,7 +76,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     el('div', { class: 'muted mic-hint' }, ['Играйте — счётчик должен расти на каждую атаку. Если не растёт при движении уровня — поднимите чувствительность; если ловит лишнее — опустите.']),
   ]);
 
-  container.append(row, buttonArea, micArea);
+  container.append(row, checkDbg, buttonArea, micArea);
 
   function segBtn(label: string, m: CheckMode): HTMLButtonElement {
     return el('button', { class: host.mode() === m ? 'seg-btn active' : 'seg-btn', onclick: () => host.setMode(m) }, [label]);
@@ -88,6 +91,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     dynChk.checked = host.dyn();
     buttonArea.style.display = m === 'button' ? '' : 'none';
     micArea.style.display = m === 'mic' ? '' : 'none';
+    checkDbg.style.display = m === 'off' ? 'none' : '';
 
     clear(deviceSel);
     const inputs = host.micInputs();
@@ -118,6 +122,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
 
   function setMicStatus(text: string): void { micStatus.textContent = text; }
   function setOnsetCount(n: number): void { onsetCount.textContent = `⚡ ${n}`; }
+  function setCheckDebug(text: string): void { checkDbg.textContent = text; }
 
-  return { refresh, tapButton, setMicStatus, setOnsetCount };
+  return { refresh, tapButton, setMicStatus, setOnsetCount, setCheckDebug };
 }

@@ -89,4 +89,5 @@ export class Matcher {
   private decide(id: number): void { this.pending = this.pending.filter((e) => e.id !== id); }
 
   results(): Result[] { return this.all; }
+  pendingCount(): number { return this.pending.length; }
 }

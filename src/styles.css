@@ -111,3 +111,4 @@ input[type="range"] { accent-color: var(--accent); }
 .legend .sw i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .onset-count { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; color: var(--accent); min-width: 48px; display: inline-block; }
 .mic-hint { font-size: 12px; margin-top: 6px; }
+.check-dbg { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; margin: 4px 0 8px; padding: 4px 8px; border-radius: 6px; background: var(--panel-2, rgba(255,255,255,.04)); }

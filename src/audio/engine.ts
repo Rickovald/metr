@@ -65,6 +65,9 @@ export class Engine {
   private matcher = new Matcher();
   private dynRange = new DynamicsRange();
   private resultCb: ((r: Result) => void) | null = null;
+  private dbgExpected = 0;
+  private dbgHits = 0;
+  private dbgDropped = 0;
 
   constructor(private pattern: Pattern) {
     const Ctx: typeof AudioContext =
@@ -115,6 +118,7 @@ export class Engine {
     const p = strictnessPreset(this.strictnessIdx);
     const w = windows(p, ex.stepSec, ex.maxSec);
     // сравниваем с моментом СЛЫШИМОСТИ ноты (планирование + outputLatency)
+    this.dbgExpected += 1;
     this.matcher.addExpected({ time: time + this.outputLatency(), w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta });
   }
 
@@ -248,14 +252,15 @@ export class Engine {
   setCheckActive(on: boolean): void { this.checkActive = on; if (!on) this.resetCheck(); }
   setStrictness(i: number): void { this.strictnessIdx = i; }
   setDynCheck(on: boolean): void { this.dynCheck = on; }
-  resetCheck(): void { this.matcher.reset(); this.dynRange.reset(); }
+  resetCheck(): void { this.matcher.reset(); this.dynRange.reset(); this.dbgExpected = 0; this.dbgHits = 0; this.dbgDropped = 0; }
   onResult(cb: (r: Result) => void): void { this.resultCb = cb; }
 
   /** Удар игрока: time в шкале ctx, peakDb для динамики (микрофон). */
   onPlayerHit(time: number, peakDb?: number): void {
     if (!this.checkActive) return;
-    const phase = this.curMeta?.iter.phase;
-    if (phase === 'countin' || phase === 'segcountin') return; // во время отсчёта не проверяем
+    // проверяем только когда есть ожидаемые ноты (во время отсчёта/превью их нет)
+    if (this.matcher.pendingCount() === 0) { this.dbgDropped += 1; return; }
+    this.dbgHits += 1;
     let level: number | undefined;
     if (this.dynCheck && peakDb !== undefined) { this.dynRange.add(peakDb); level = this.dynRange.toLevel(peakDb); }
     const r = this.matcher.onHit(time, level);
@@ -270,6 +275,11 @@ export class Engine {
 
   report(): ReturnType<typeof buildReport> { return buildReport(this.matcher.results()); }
   checkResults(): Result[] { return this.matcher.results(); }
+  checkDebug(): string {
+    let hit = 0, extra = 0, miss = 0;
+    for (const r of this.matcher.results()) { if (r.kind === 'hit') hit++; else if (r.kind === 'extra') extra++; else miss++; }
+    return `ожид ${this.dbgExpected} · удар→матч ${this.dbgHits} (вне нот ${this.dbgDropped}) · попад ${hit} · лишн ${extra} · мимо ${miss}`;
+  }
 
   /** Перевод performance.now()-времени в время AudioContext. */
   perfToCtx(perfMs: number): number {

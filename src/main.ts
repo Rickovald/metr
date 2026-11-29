@@ -236,6 +236,7 @@ function startStatus(): void { if (!statusRaf) statusRaf = requestAnimationFrame
 function stopStatus(): void { if (statusRaf) cancelAnimationFrame(statusRaf); statusRaf = 0; }
 function statusTick(): void {
   engine.pollMisses();
+  if (checkMode !== 'off') checkPanel.setCheckDebug(engine.checkDebug());
   const cp = engine.chainPosition();
   if (cp) {
     const it = cp.meta.iter;
