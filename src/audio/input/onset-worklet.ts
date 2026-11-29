@@ -6,6 +6,8 @@ export const ONSET_PROCESSOR_NAME = 'metr-onset';
 /** Код процессора как строка (исполняется в контексте AudioWorkletGlobalScope). */
 export const ONSET_PROCESSOR_SRC = `
 const K_MAD = ${DETECTOR.K_MAD};
+const REARM = ${DETECTOR.REARM};
+const FLOOR = ${DETECTOR.FLOOR};
 const PREEMPH = 0.97;
 function median(a){ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y); return s[s.length>>1]; }
 class OnsetProcessor extends AudioWorkletProcessor {
@@ -16,7 +18,7 @@ class OnsetProcessor extends AudioWorkletProcessor {
     this.guard = (p.guardMs || 30) / 1000;
     this.hop = p.hop || 128;
     this.histLen = Math.max(8, Math.floor(((p.threshWindowMs||1000)/1000) * sampleRate / this.hop));
-    this.prevX = 0; this.slow = 0; this.lvl = 0; this.lastOnset = -1;
+    this.prevX = 0; this.slow = 0; this.lvl = 0; this.lastOnset = -1; this.armed = true;
     this.hist = [];
     this.port.onmessage = (e)=>{ if(e.data && e.data.sens!==undefined) this.sens = e.data.sens; };
   }
@@ -37,10 +39,12 @@ class OnsetProcessor extends AudioWorkletProcessor {
     this.hist.push(nov); if(this.hist.length>this.histLen) this.hist.shift();
     const thr = this.threshold() / Math.max(0.0001, this.sens);
     const t = currentTime;
-    if(nov > thr && (this.lastOnset<0 || (t-this.lastOnset) > this.guard)){
-      this.lastOnset = t;
+    if(this.armed && nov > thr && peak > FLOOR && (this.lastOnset<0 || (t-this.lastOnset) > this.guard)){
+      this.lastOnset = t; this.armed = false;
       const db = 20*Math.log10(peak + 1e-9);
       this.port.postMessage({ type:'onset', time:t, peakDb:db });
+    } else if(!this.armed && nov < thr*REARM){
+      this.armed = true; // перевзвод после спада — один удар = одно срабатывание
     }
     // уровень для индикатора — изредка
     if((currentFrame % (this.hop*8)) === 0){ this.port.postMessage({ type:'level', level: Math.min(1, this.lvl*4) }); }
