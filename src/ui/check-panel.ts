@@ -1,0 +1,115 @@
+/** Панель проверки попадания: режим, строгость, выбор источника (кнопка/микрофон), калибровка, отчёт. */
+import { el, clear } from './dom';
+import { presets } from '../core/strictness';
+import type { InputDevice, ChannelSel } from '../audio/input/mic';
+
+export type CheckMode = 'off' | 'button' | 'mic';
+
+export interface CheckHost {
+  mode(): CheckMode;
+  setMode(m: CheckMode): void;
+  strictnessIndex(): number;
+  setStrictness(i: number): void;
+  realtime(): boolean;
+  setRealtime(b: boolean): void;
+  dyn(): boolean;
+  setDyn(b: boolean): void;
+  micInputs(): InputDevice[];
+  refreshInputs(): void;
+  micDevice(): string;
+  setMicDevice(id: string): void;
+  micChannels(): number;
+  micChannel(): ChannelSel;
+  setMicChannel(c: ChannelSel): void;
+  micSens(): number;
+  setMicSens(s: number): void;
+  micLevel(): number;
+  calibrate(): void;
+  showReport(): void;
+}
+
+const PCT = 100;
+const SENS_MIN = 0.2, SENS_MAX = 5, SENS_STEP = 0.05;
+
+export function createCheckPanel(container: HTMLElement, host: CheckHost) {
+  const modeWrap = el('span', { class: 'seg' });
+  const strictSel = el('select', { class: 'diag-select', onchange: (e) => host.setStrictness(Number((e.target as HTMLSelectElement).value)) }) as HTMLSelectElement;
+  presets().forEach((p, i) => strictSel.append(el('option', { value: i }, [p.name])));
+  const rtChk = el('input', { type: 'checkbox', onchange: () => host.setRealtime(rtChk.checked) }) as HTMLInputElement;
+  const dynChk = el('input', { type: 'checkbox', onchange: () => host.setDyn(dynChk.checked) }) as HTMLInputElement;
+  const calibBtn = el('button', { class: 'btn', onclick: () => host.calibrate() }, ['Калибровка…']);
+  const reportBtn = el('button', { class: 'btn', onclick: () => host.showReport() }, ['Отчёт']);
+
+  const row = el('div', { class: 'tb-row' }, [
+    el('label', {}, ['ПРОВЕРКА']), modeWrap,
+    el('span', { class: 'tb-group' }, [el('label', {}, ['СТРОГОСТЬ']), strictSel]),
+    el('label', { class: 'inline-chk' }, [rtChk, el('span', {}, [' реалтайм-метки'])]),
+    el('label', { class: 'inline-chk' }, [dynChk, el('span', {}, [' динамика'])]),
+    calibBtn, reportBtn,
+  ]);
+
+  // Кнопка для ударов
+  const tapButton = el('button', { class: 'tap-button' }, ['СТУЧИ ЗДЕСЬ (или любая клавиша, кроме пробела)']);
+  const buttonArea = el('div', { class: 'check-area' }, [tapButton]);
+
+  // Микрофон
+  const deviceSel = el('select', { class: 'diag-select', onchange: (e) => host.setMicDevice((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
+  const refreshBtn = el('button', { class: 'btn', onclick: () => host.refreshInputs() }, ['Обновить']);
+  const channelSel = el('select', { class: 'diag-select', onchange: (e) => { const v = (e.target as HTMLSelectElement).value; host.setMicChannel(v === 'all' ? 'all' : Number(v)); } }) as HTMLSelectElement;
+  const sens = el('input', { type: 'range', class: 'master-range', min: SENS_MIN, max: SENS_MAX, step: SENS_STEP, oninput: (e) => host.setMicSens(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
+  const levelBar = el('div', { class: 'level-fill' });
+  const micArea = el('div', { class: 'check-area' }, [
+    el('div', { class: 'plashka' }, ['🎧 Играйте в наушниках, лучше через аудиокарту по кабелю — клик из колонок даёт ложные удары.']),
+    el('div', { class: 'tb-row' }, [
+      el('span', { class: 'tb-group' }, [el('label', {}, ['ВХОД']), deviceSel, refreshBtn]),
+      el('span', { class: 'tb-group' }, [el('label', {}, ['КАНАЛ']), channelSel]),
+      el('span', { class: 'tb-group' }, [el('label', {}, ['ЧУВСТВ.']), sens]),
+      el('span', { class: 'tb-group' }, [el('label', {}, ['УРОВЕНЬ']), el('div', { class: 'level-meter' }, [levelBar])]),
+    ]),
+  ]);
+
+  container.append(row, buttonArea, micArea);
+
+  function segBtn(label: string, m: CheckMode): HTMLButtonElement {
+    return el('button', { class: host.mode() === m ? 'seg-btn active' : 'seg-btn', onclick: () => host.setMode(m) }, [label]);
+  }
+
+  function refresh(): void {
+    const m = host.mode();
+    clear(modeWrap);
+    modeWrap.append(segBtn('Выкл', 'off'), segBtn('Кнопка', 'button'), segBtn('Микрофон', 'mic'));
+    strictSel.value = String(host.strictnessIndex());
+    rtChk.checked = host.realtime();
+    dynChk.checked = host.dyn();
+    buttonArea.style.display = m === 'button' ? '' : 'none';
+    micArea.style.display = m === 'mic' ? '' : 'none';
+
+    clear(deviceSel);
+    const inputs = host.micInputs();
+    if (!inputs.length) deviceSel.append(el('option', { value: '' }, ['— нажмите «Обновить» —']));
+    for (const d of inputs) {
+      const opt = el('option', { value: d.deviceId }, [d.label]);
+      if (d.deviceId === host.micDevice()) opt.setAttribute('selected', '');
+      deviceSel.append(opt);
+    }
+    deviceSel.value = host.micDevice();
+
+    clear(channelSel);
+    const ch = host.micChannels();
+    channelSel.append(el('option', { value: 'all' }, [ch > 1 ? `Все входы (${ch})` : 'Моно']));
+    for (let i = 0; i < ch; i++) channelSel.append(el('option', { value: i }, [`Вход ${i + 1}`]));
+    const cur = host.micChannel();
+    channelSel.value = cur === 'all' ? 'all' : String(cur);
+    sens.value = String(host.micSens());
+  }
+
+  let meter = 0;
+  function levelTick(): void {
+    if (host.mode() === 'mic') { levelBar.style.width = `${Math.round(Math.min(1, host.micLevel()) * PCT)}%`; }
+    meter = requestAnimationFrame(levelTick);
+  }
+  meter = requestAnimationFrame(levelTick);
+  void meter;
+
+  return { refresh, tapButton };
+}

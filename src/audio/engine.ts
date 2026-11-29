@@ -1,12 +1,14 @@
 /**
- * Аудио-движок: AudioContext, пул голосов, шины master/guide, транспорт (с probe).
- * Два режима воспроизведения: метроном (цикл клика) и цепочка (программа сегментов).
- * Горячий путь (fire): createBufferSource → connect → start(audioTime).
+ * Аудио-движок: AudioContext, пул голосов, шины master/guide, транспорт (с probe),
+ * цепочка (программа сегментов) и проверка попадания (matcher по guide-нотам).
  */
-import { TIMING, GUIDE } from '../config/constants';
+import { TIMING, GUIDE, DYNAMICS } from '../config/constants';
 import { type Pattern } from '../core/pattern';
-import { barTicks } from '../core/time';
+import { barTicks, secPerTick, stepTicks, parseGridKey } from '../core/time';
 import { type Chain, type Iter, describeIteration } from '../core/chain';
+import { Matcher, type Result, type SegPos } from '../core/matcher';
+import { preset as strictnessPreset, windows } from '../core/strictness';
+import { buildReport } from '../core/report';
 import { VoicePool } from './synth';
 import {
   createTransport, Probe, type Transport, type TransportKind,
@@ -14,17 +16,32 @@ import {
 } from './transport';
 
 export type Bus = 'master' | 'guide';
-export interface Hit { buffer: AudioBuffer; bus: Bus; }
+export interface ExpectInfo { stepSec: number; maxSec: number; level: number; meta: SegPos; }
+export interface Hit { buffer: AudioBuffer; bus: Bus; expect?: ExpectInfo; }
 export type ClickPayload = Hit[];
 
-/** Метаданные сегмента для UI (круг/сегмент/раскладка). */
-export interface SegMeta {
-  iter: Iter;
-  segTicks: number;
-  targetBar: number;
-}
-
+export interface SegMeta { iter: Iter; segTicks: number; targetBar: number; }
 export type Targets = Map<string, Pattern>;
+
+/** Адаптивный диапазон динамики: пики → уровень 1..5 по p10/p90 сессии. */
+class DynamicsRange {
+  private peaks: number[] = [];
+  reset(): void { this.peaks = []; }
+  add(db: number): void { if (Number.isFinite(db)) this.peaks.push(db); }
+  toLevel(db: number): number {
+    const NEUTRAL = 3;
+    if (this.peaks.length < DYNAMICS.MIN_HITS) return NEUTRAL;
+    const s = [...this.peaks].sort((a, b) => a - b);
+    const lo = pct(s, DYNAMICS.P_LOW), hi = pct(s, DYNAMICS.P_HIGH);
+    if (hi - lo < 1e-6) return NEUTRAL;
+    const L = 1 + 4 * ((db - lo) / (hi - lo));
+    return Math.min(5, Math.max(1, Math.round(L)));
+  }
+}
+function pct(sorted: number[], p: number): number {
+  const i = Math.min(sorted.length - 1, Math.max(0, Math.floor((p / 100) * (sorted.length - 1))));
+  return sorted[i] ?? 0;
+}
 
 export class Engine {
   private ctx: AudioContext;
@@ -41,6 +58,14 @@ export class Engine {
   private endCb: (() => void) | null = null;
   private guideOn: boolean = GUIDE.ON_DEFAULT;
 
+  // проверка
+  private checkActive = false;
+  private strictnessIdx = 1;
+  private dynCheck = false;
+  private matcher = new Matcher();
+  private dynRange = new DynamicsRange();
+  private resultCb: ((r: Result) => void) | null = null;
+
   constructor(private pattern: Pattern) {
     const Ctx: typeof AudioContext =
       window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -55,6 +80,8 @@ export class Engine {
     this.kind = TIMING.TRANSPORT_DEFAULT;
     this.makeChain();
   }
+
+  audioContext(): AudioContext { return this.ctx; }
 
   private makeChain(): void {
     const t = createTransport<ClickPayload>(this.kind, this.ctx, TIMING.PPQ, this.pattern.bpm);
@@ -73,19 +100,24 @@ export class Engine {
       src.buffer = hit.buffer;
       src.connect(hit.bus === 'guide' ? this.guideGain : this.master);
       src.start(e.audioTime);
+      if (this.checkActive && hit.expect) this.registerExpected(e.audioTime, hit.expect);
     }
+  }
+
+  private registerExpected(time: number, ex: ExpectInfo): void {
+    const p = strictnessPreset(this.strictnessIdx);
+    const w = windows(p, ex.stepSec, ex.maxSec);
+    this.matcher.addExpected({ time, w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta });
   }
 
   // ───────── расписания ─────────
   private clickBarTicks(): number { return barTicks(this.pattern.meter); }
 
-  /** Один такт клика (для метронома и count-in). */
   private buildClickBar(): LoopSchedule<ClickPayload> {
     const loopTicks = this.clickBarTicks();
     return { loopTicks, ppqn: TIMING.PPQ, events: this.clickEvents(loopTicks) };
   }
 
-  /** События клика, замощённые по тактам в [0, totalTicks). */
   private clickEvents(totalTicks: number): Array<SchedEvent<ClickPayload>> {
     const bar = this.clickBarTicks();
     const map = new Map<number, Hit[]>();
@@ -94,25 +126,10 @@ export class Engine {
         const local = base + n.tick;
         if (local >= totalTicks || n.tick >= bar) continue;
         const buf = this.pool.buffer(n.voice, n.level);
-        if (!buf) continue;
-        push(map, local, { buffer: buf, bus: 'master' });
+        if (buf) push(map, local, { buffer: buf, bus: 'master' });
       }
     }
     return toEvents(map);
-  }
-
-  /** guide-события цели: bars копий паттерна цели, шаг targetBar. */
-  private guideEvents(target: Pattern, bars: number, targetBar: number, segTicks: number): Map<number, Hit[]> {
-    const map = new Map<number, Hit[]>();
-    const g = this.pool.guide();
-    for (let b = 0; b < bars; b++) {
-      for (const n of target.notes) {
-        const local = b * targetBar + n.tick;
-        if (local >= segTicks) continue;
-        push(map, local, { buffer: g, bus: 'guide' });
-      }
-    }
-    return map;
   }
 
   private buildSegment(iter: Iter, targets: Targets): ProgramSegment<ClickPayload> {
@@ -120,43 +137,49 @@ export class Engine {
       const loopTicks = this.clickBarTicks();
       return {
         schedule: { loopTicks, ppqn: TIMING.PPQ, events: this.clickEvents(loopTicks) },
-        bpm: iter.bpm,
-        meta: { iter, segTicks: loopTicks, targetBar: loopTicks } satisfies SegMeta,
+        bpm: iter.bpm, meta: { iter, segTicks: loopTicks, targetBar: loopTicks } satisfies SegMeta,
       };
     }
     const target = targets.get(iter.target);
     const targetBar = target ? barTicks(target.meter) : this.clickBarTicks();
     const segTicks = iter.bars * targetBar;
-    // слить клик + guide
     const map = new Map<number, Hit[]>();
     for (const ev of this.clickEvents(segTicks)) map.set(ev.tick, [...(map.get(ev.tick) ?? []), ...ev.payload]);
-    if (target) {
-      for (const [tick, hits] of this.guideEvents(target, iter.bars, targetBar, segTicks)) {
-        map.set(tick, [...(map.get(tick) ?? []), ...hits]);
-      }
-    }
+    if (target) this.addGuide(map, target, iter, targetBar, segTicks);
     return {
       schedule: { loopTicks: segTicks, ppqn: TIMING.PPQ, events: toEvents(map) },
-      bpm: iter.bpm,
-      meta: { iter, segTicks, targetBar } satisfies SegMeta,
+      bpm: iter.bpm, meta: { iter, segTicks, targetBar } satisfies SegMeta,
     };
+  }
+
+  private addGuide(map: Map<number, Hit[]>, target: Pattern, iter: Iter & { phase: 'seg' }, targetBar: number, segTicks: number): void {
+    const g = this.pool.guide();
+    const spt = secPerTick(iter.bpm);
+    const gaps = halfGaps(target.notes.map((n) => n.tick), targetBar);
+    for (let b = 0; b < iter.bars; b++) {
+      for (const n of target.notes) {
+        const local = b * targetBar + n.tick;
+        if (local >= segTicks) continue;
+        const step = stepTicks(parseGridKey(n.grid));
+        const expect: ExpectInfo = {
+          stepSec: step * spt,
+          maxSec: (gaps.get(n.tick) ?? step / 2) * spt,
+          level: n.level,
+          meta: { lap: iter.lap, segIndex: iter.segIndex, barInSeg: b, noteTick: n.tick },
+        };
+        push(map, local, { buffer: g, bus: 'guide', expect });
+      }
+    }
   }
 
   // ───────── транспорт/правки ─────────
   refresh(): void { if (!this.program) this.transport.setSchedule(this.buildClickBar()); }
-
   setBpm(bpm: number): void { this.pattern.bpm = bpm; this.transport.setBpm(bpm); }
   setMaster(m: number): void { this.pattern.master = m; this.master.gain.value = m; }
-
-  setGuide(on: boolean, vol: number): void {
-    this.guideOn = on;
-    this.guideGain.gain.value = on ? vol : 0;
-  }
+  setGuide(on: boolean, vol: number): void { this.guideOn = on; this.guideGain.gain.value = on ? vol : 0; }
   guideEnabled(): boolean { return this.guideOn; }
-
   async resume(): Promise<void> { if (this.ctx.state !== 'running') await this.ctx.resume(); }
 
-  /** Метроном: цикл одного такта клика. */
   async play(): Promise<void> {
     await this.resume();
     this.program = null;
@@ -166,9 +189,9 @@ export class Engine {
     this.transport.start();
   }
 
-  /** Цепочка: программа сегментов (count-in + круги со сменой темпа). */
   async playChain(chain: Chain, targets: Targets): Promise<void> {
     await this.resume();
+    if (this.checkActive) this.resetCheck();
     const base = this.pattern.bpm;
     this.program = (index: number): ProgramSegment<ClickPayload> | null => {
       const iter = describeIteration(chain, base, index);
@@ -187,7 +210,6 @@ export class Engine {
   positionTick(): number { return this.transport.positionTick(); }
   loopTicks(): number { return this.curMeta ? this.curMeta.segTicks : this.clickBarTicks(); }
 
-  /** Текущая позиция в цепочке для статуса и плейхеда цели. */
   chainPosition(): { meta: SegMeta; barInSeg: number; tickInBar: number } | null {
     if (!this.program || !this.curMeta) return null;
     const pos = this.transport.positionTick();
@@ -198,6 +220,41 @@ export class Engine {
 
   onSegment(cb: (meta: SegMeta | null) => void): void { this.segCb = cb; }
   onEnd(cb: () => void): void { this.endCb = cb; }
+
+  // ───────── проверка ─────────
+  setCheckActive(on: boolean): void { this.checkActive = on; if (!on) this.resetCheck(); }
+  setStrictness(i: number): void { this.strictnessIdx = i; }
+  setDynCheck(on: boolean): void { this.dynCheck = on; }
+  resetCheck(): void { this.matcher.reset(); this.dynRange.reset(); }
+  onResult(cb: (r: Result) => void): void { this.resultCb = cb; }
+
+  /** Удар игрока: time в шкале ctx, peakDb для динамики (микрофон). */
+  onPlayerHit(time: number, peakDb?: number): void {
+    if (!this.checkActive) return;
+    let level: number | undefined;
+    if (this.dynCheck && peakDb !== undefined) { this.dynRange.add(peakDb); level = this.dynRange.toLevel(peakDb); }
+    const r = this.matcher.onHit(time, level);
+    this.resultCb?.(r);
+  }
+
+  /** Вызвать из rAF: закрыть окна прошедших нот (пропуски). */
+  pollMisses(): void {
+    if (!this.checkActive) return;
+    for (const r of this.matcher.collectMisses(this.ctx.currentTime)) this.resultCb?.(r);
+  }
+
+  report(): ReturnType<typeof buildReport> { return buildReport(this.matcher.results()); }
+  checkResults(): Result[] { return this.matcher.results(); }
+
+  /** Перевод performance.now()-времени в время AudioContext. */
+  perfToCtx(perfMs: number): number {
+    const anyCtx = this.ctx as AudioContext & { getOutputTimestamp?: () => { contextTime?: number; performanceTime?: number } };
+    const ts = anyCtx.getOutputTimestamp?.();
+    if (ts && ts.contextTime !== undefined && ts.performanceTime !== undefined) {
+      return ts.contextTime + (perfMs - ts.performanceTime) / 1000;
+    }
+    return this.ctx.currentTime - (performance.now() - perfMs) / 1000;
+  }
 
   // ── Диагностика (H1) ──
   transportKind(): TransportKind { return this.kind; }
@@ -220,9 +277,22 @@ export class Engine {
 }
 
 function push(map: Map<number, Hit[]>, tick: number, hit: Hit): void {
-  const arr = map.get(tick);
-  if (arr) arr.push(hit); else map.set(tick, [hit]);
+  const arr = map.get(tick); if (arr) arr.push(hit); else map.set(tick, [hit]);
 }
 function toEvents(map: Map<number, Hit[]>): Array<SchedEvent<ClickPayload>> {
   return [...map.entries()].map(([tick, payload]) => ({ tick, payload })).sort((a, b) => a.tick - b.tick);
+}
+/** Половина расстояния до ближайшей соседней ноты (с заворотом по такту), в тиках. */
+function halfGaps(ticks: number[], bar: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const sorted = [...new Set(ticks)].sort((a, b) => a - b);
+  const n = sorted.length;
+  if (n === 1) { out.set(sorted[0]!, bar / 2); return out; }
+  for (let i = 0; i < n; i++) {
+    const cur = sorted[i]!;
+    const prev = i === 0 ? sorted[n - 1]! - bar : sorted[i - 1]!;
+    const next = i === n - 1 ? sorted[0]! + bar : sorted[i + 1]!;
+    out.set(cur, Math.min(cur - prev, next - cur) / 2);
+  }
+  return out;
 }

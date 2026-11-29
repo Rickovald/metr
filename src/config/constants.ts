@@ -119,6 +119,62 @@ export const GUIDE = {
   ON_DEFAULT: false,
 } as const;
 
+// ─────────────────────────────────────────────────────────── STRICTNESS
+export const STRICTNESS = {
+  /** Нижняя граница полуокна (разрешение детектора), мс. */
+  MIN_WINDOW_MS: 3,
+  DEFAULT: 1,
+  /** Пресеты: окна в долях шага ноты (± полуокно), допуск динамики в уровнях. */
+  PRESETS: [
+    { name: 'Добрый глуховатый препод', exact: 0.20, close: 0.35, edge: 0.50, dynTol: 2 },
+    { name: 'Учитель музыкалки', exact: 0.12, close: 0.25, edge: 0.40, dynTol: 1 },
+    { name: 'Сессионщик', exact: 0.08, close: 0.16, edge: 0.30, dynTol: 1 },
+    { name: 'Студийный продюсер', exact: 0.05, close: 0.10, edge: 0.20, dynTol: 0.5 },
+    { name: 'Теренс Флетчер — «Not my tempo»', exact: 0.025, close: 0.05, edge: 0.10, dynTol: 0 },
+  ],
+} as const;
+
+// ─────────────────────────────────────────────────────────── CHECK
+export const CHECK = {
+  MODE_DEFAULT: 'off' as 'off' | 'button' | 'mic',
+  REALTIME_DEFAULT: true,
+  DYN_DEFAULT: false,
+  /** Как долго держать метку/решение после закрытия окна ноты, мс. */
+  DECISION_MARGIN_MS: 20,
+} as const;
+
+// ─────────────────────────────────────────────────────────── DETECTOR (микрофон)
+export const DETECTOR = {
+  FFT: 512,
+  HOP: 128,
+  /** Окно адаптивного порога, мс. */
+  THRESH_WINDOW_MS: 1000,
+  K_MAD: 3,
+  /** Защитный интервал от двойных срабатываний, мс. */
+  GUARD_MS: 30,
+  /** Доля нарастания для уточнения времени атаки по огибающей. */
+  REFINE_FRAC: 0.5,
+  /** Чувствительность по умолчанию (множитель k). */
+  SENS_DEFAULT: 1,
+} as const;
+
+// ─────────────────────────────────────────────────────────── LATENCY
+export const LATENCY = {
+  /** Поправка по умолчанию для режима «Кнопка», мс (мышь/тач ~ дрожание). */
+  BUTTON_MS: 0,
+  CALIB_BARS_DEFAULT: 4,
+  /** Доля выбросов для отбрасывания (MAD). */
+  OUTLIER_K: 3,
+} as const;
+
+// ─────────────────────────────────────────────────────────── DYNAMICS
+export const DYNAMICS = {
+  P_LOW: 10,
+  P_HIGH: 90,
+  MIN_HITS: 8,
+  MODE_DEFAULT: 'adaptive' as 'adaptive' | 'calibration',
+} as const;
+
 // ─────────────────────────────────────────────────────────── UI
 export const UI = {
   CELL_H: 46,

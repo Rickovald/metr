@@ -83,6 +83,8 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
     redrawRoll: () => roll.update({ pattern: host.currentTarget().pattern, voices: 1, labels: ['Удар'] }),
     startPlayhead: () => roll.startPlayhead(),
     stopPlayhead: () => roll.stopPlayhead(),
+    addMark: (tick: number, color: string, side: string) => roll.addMark(tick, color, side),
+    clearMarks: () => roll.clearMarks(),
   };
 }
 

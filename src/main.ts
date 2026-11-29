@@ -1,26 +1,31 @@
 import './styles.css';
-/** Metr 2 — склейка интерфейса, движка и хранилища. Этапы 1–2: метроном + цели/цепочки. */
-import { LEVEL, CHAIN, GUIDE } from './config/constants';
+/** Metr 2 — склейка интерфейса, движка и хранилища. Этапы 1–4. */
+import { LEVEL, CHAIN, GUIDE, CHECK, STRICTNESS, DETECTOR, LATENCY, type GridDuration } from './config/constants';
 import {
-  type Pattern, type Note, defaultPattern, placeBeats, placeGrid, clampNotesToBar,
-  BEEP_VOICES,
+  type Pattern, type Note, defaultPattern, placeBeats, placeGrid, clampNotesToBar, BEEP_VOICES,
 } from './core/pattern';
-import { clampBpm, barTicks, type Denominator } from './core/time';
-import { type GridDuration } from './config/constants';
+import { clampBpm, barTicks, barSeconds, type Denominator } from './core/time';
 import {
   serializeClick, parseClick, makePreset, type Preset,
   serializeTarget, parseTarget, serializeChain, parseChain, makeChainBundle, uid,
   type Target, type ChainFile,
 } from './core/io';
 import { type Chain, type TempoPlan, defaultChain } from './core/chain';
+import { computeOffset } from './core/calibration';
+import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
 import type { TransportKind } from './audio/transport';
+import type { HitSource, PlayerHit } from './audio/input/types';
+import { TapSource } from './audio/input/tap';
+import { MicSource, listInputs, requestPermission, type InputDevice, type ChannelSel } from './audio/input/mic';
 import { createRoll } from './ui/roll';
 import { createToolbar } from './ui/toolbar';
 import { createPresets } from './ui/presets';
 import { createDiagnostics } from './ui/diagnostics';
 import { createTargetEditor } from './ui/target-editor';
 import { createChainPanel } from './ui/chain-panel';
+import { createCheckPanel, type CheckMode } from './ui/check-panel';
+import { showReportModal } from './ui/report-modal';
 import { el } from './ui/dom';
 import {
   saveCurrent, loadCurrent, savePresets, loadPresets, saveTransport, loadTransport,
@@ -28,43 +33,58 @@ import {
 } from './ui/storage';
 
 const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4', 'Сэмпл'];
+const MS = 1000;
 
 interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; currentTargetId: string; }
+interface CheckState { strictnessIdx: number; realtime: boolean; dyn: boolean; micDevice: string; micChannel: ChannelSel; micSens: number; }
 
 // ── Состояние ──
 let pattern: Pattern = loadInitialPattern();
 let lastLevel: number = LEVEL.DEFAULT;
 let presets: Preset[] = loadPresets();
 
-const ui: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, currentTargetId: '' };
+const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, currentTargetId: '' };
 let targets: Target[] = loadTargets();
 let chain: Chain = loadChainState();
 let chainLib: ChainFile[] = loadJson<ChainFile[]>('metr.chainlib') ?? [];
 let targetLevel: number = CHAIN.TARGET_LEVEL_DEFAULT;
 if (!targets.length) targets = [makeTarget('Цель 1')];
-if (!byId(ui.currentTargetId)) ui.currentTargetId = targets[0]!.id;
+if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
+
+// проверка
+const cs: CheckState = loadJson<CheckState>('metr.check') ?? { strictnessIdx: STRICTNESS.DEFAULT, realtime: CHECK.REALTIME_DEFAULT, dyn: CHECK.DYN_DEFAULT, micDevice: '', micChannel: 'all', micSens: DETECTOR.SENS_DEFAULT };
+let checkMode: CheckMode = 'off';
+let micInputs: InputDevice[] = [];
+let micChannels = 1;
+let source: HitSource | null = null;
+let calibOffsets: Record<string, number> = loadJson<Record<string, number>>('metr.calib') ?? {};
+let calibrating = false;
+let calibBuf: number[] = [];
+let hadResults = false;
 
 const engine = new Engine(pattern);
-engine.setGuide(ui.guideOn, ui.guideVol);
+engine.setGuide(uiState.guideOn, uiState.guideVol);
+engine.setStrictness(cs.strictnessIdx);
+engine.setDynCheck(cs.dyn);
 applyPersistedTransport();
 
 // ── DOM ──
 const app = document.getElementById('app')!;
-const tbEl = panel('toolbar');
+const tbEl = mkPanel('toolbar');
+const rollEl = mkPanel('roll');
 const toggleRow = el('div', { class: 'tb-row' });
-const rollEl = panel('roll');
-const targetsEl = panel('targets');
-const presetEl = panel('presets');
-const diagEl = panel('diagnostics');
+const targetsEl = mkPanel('targets');
+const presetEl = mkPanel('presets');
+const diagEl = mkPanel('diagnostics');
 app.append(tbEl, rollEl, toggleRow, targetsEl, presetEl, diagEl);
 
 const targetsChk = el('input', { type: 'checkbox', onchange: () => setTargetsEnabled(targetsChk.checked) }) as HTMLInputElement;
 toggleRow.append(el('label', { class: 'big-toggle' }, [targetsChk, el('span', {}, [' Цели и проверка попадания'])]));
 
-// целевой редактор + цепочка внутри targetsEl
 const editorBox = el('div', {});
 const chainBox = el('div', { class: 'chain-box' });
-targetsEl.append(editorBox, chainBox);
+const checkBox = el('div', { class: 'check-box' });
+targetsEl.append(editorBox, chainBox, checkBox);
 
 const roll = createRoll(rollEl, {
   onEdit(notes: Note[]) { pattern.notes = notes; engine.refresh(); autosave(); },
@@ -78,11 +98,7 @@ const toolbar = createToolbar(tbEl, {
   isPlaying: () => engine.playing,
   togglePlay,
   setBpm(bpm) { pattern.bpm = clampBpm(bpm); engine.setBpm(pattern.bpm); toolbar.refresh(); autosave(); },
-  setMeter(num, den: Denominator) {
-    pattern.meter = { num, den };
-    pattern.notes = clampNotesToBar(pattern.notes, pattern.meter);
-    engine.refresh(); syncRoll(); toolbar.refresh(); autosave();
-  },
+  setMeter(num, den: Denominator) { pattern.meter = { num, den }; pattern.notes = clampNotesToBar(pattern.notes, pattern.meter); engine.refresh(); syncRoll(); toolbar.refresh(); autosave(); },
   setGrid(duration: GridDuration, triplet) { pattern.grid = { duration, triplet }; syncRoll(); toolbar.refresh(); autosave(); },
   setMaster(frac) { engine.setMaster(frac); autosave(); },
   placeBeats() { pattern.notes = placeBeats(pattern.meter, pattern.grid); afterNotes(); },
@@ -96,8 +112,8 @@ const toolbar = createToolbar(tbEl, {
 const editor = createTargetEditor(editorBox, {
   currentTarget: curTarget,
   targetList: () => targets,
-  selectTarget(id) { ui.currentTargetId = id; persistUi(); editor.refresh(); },
-  newTarget() { const t = makeTarget(`Цель ${targets.length + 1}`); targets.push(t); ui.currentTargetId = t.id; persistTargets(); persistUi(); editor.refresh(); chainPanel.refresh(); },
+  selectTarget(id) { uiState.currentTargetId = id; persistUi(); editor.refresh(); },
+  newTarget() { const t = makeTarget(`Цель ${targets.length + 1}`); targets.push(t); uiState.currentTargetId = t.id; persistTargets(); persistUi(); editor.refresh(); chainPanel.refresh(); },
   renameTarget(name) { curTarget().name = name; persistTargets(); editor.refresh(); chainPanel.refresh(); },
   deleteTarget(id) { deleteTarget(id); },
   setTargetMeter(num, den) { const p = curTarget().pattern; p.meter = { num, den }; p.notes = clampNotesToBar(p.notes, p.meter); persistTargets(); editor.refresh(); },
@@ -108,9 +124,9 @@ const editor = createTargetEditor(editorBox, {
   targetDefaultLevel: () => targetLevel,
   setTargetDefaultLevel(l) { targetLevel = l; },
   targetPositionTick,
-  guideOn: () => ui.guideOn,
-  guideVol: () => ui.guideVol,
-  setGuide(on, vol) { ui.guideOn = on; ui.guideVol = vol; engine.setGuide(on, vol); persistUi(); },
+  guideOn: () => uiState.guideOn,
+  guideVol: () => uiState.guideVol,
+  setGuide(on, vol) { uiState.guideOn = on; uiState.guideVol = vol; engine.setGuide(on, vol); persistUi(); },
 });
 
 const chainPanel = createChainPanel(chainBox, {
@@ -133,6 +149,29 @@ const chainPanel = createChainPanel(chainBox, {
   importChain() { void doImportChain(); },
 });
 
+const checkPanel = createCheckPanel(checkBox, {
+  mode: () => checkMode,
+  setMode(m) { void setCheckMode(m); },
+  strictnessIndex: () => cs.strictnessIdx,
+  setStrictness(i) { cs.strictnessIdx = i; engine.setStrictness(i); persistCheck(); },
+  realtime: () => cs.realtime,
+  setRealtime(b) { cs.realtime = b; persistCheck(); },
+  dyn: () => cs.dyn,
+  setDyn(b) { cs.dyn = b; engine.setDynCheck(b); persistCheck(); },
+  micInputs: () => micInputs,
+  refreshInputs() { void doRefreshInputs(); },
+  micDevice: () => cs.micDevice,
+  setMicDevice(id) { void setMicDevice(id); },
+  micChannels: () => micChannels,
+  micChannel: () => cs.micChannel,
+  setMicChannel(c) { void setMicChannel(c); },
+  micSens: () => cs.micSens,
+  setMicSens(s) { cs.micSens = s; (source as MicSource | null)?.setSens?.(s); persistCheck(); },
+  micLevel: () => source?.level() ?? 0,
+  calibrate() { void startCalibration(); },
+  showReport() { openReport(); },
+});
+
 const presetsUi = createPresets(presetEl, {
   presets: () => presets,
   savePreset(name) { presets = presets.filter((p) => p.name !== name); presets.push(makePreset(name, pattern)); savePresets(presets); presetsUi.refresh(); },
@@ -149,25 +188,24 @@ const diag = createDiagnostics(diagEl, {
   resetProbe: () => engine.resetProbe(),
 });
 
-// сегмент/конец цепочки
 engine.onSegment((meta) => onSegment(meta));
-engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); });
+engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); maybeReport(); });
+engine.onResult((r) => onCheckResult(r));
 
 // ── Первичная отрисовка ──
-targetsChk.checked = ui.targetsEnabled;
+targetsChk.checked = uiState.targetsEnabled;
 applyTargetsVisibility();
-syncRoll(); toolbar.refresh(); presetsUi.refresh(); editor.refresh(); chainPanel.refresh(); diag.refresh();
+syncRoll(); toolbar.refresh(); presetsUi.refresh(); editor.refresh(); chainPanel.refresh(); checkPanel.refresh(); diag.refresh();
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !isTextTarget(e.target)) { e.preventDefault(); togglePlay(); }
 });
 
-// ── Функции: клик ──
+// ── Клик ──
 function voices(): number { return engine.hasSample() ? BEEP_VOICES + 1 : BEEP_VOICES; }
 function syncRoll(): void { roll.update({ pattern, voices: voices(), labels: VOICE_LABELS.slice(0, voices()) }); }
 function afterNotes(): void { engine.refresh(); syncRoll(); autosave(); }
 function clickBarTicks(): number { return barTicks(pattern.meter); }
-
 function clickPositionTick(): number | null {
   if (!engine.playing) return null;
   const pt = engine.positionTick();
@@ -175,27 +213,27 @@ function clickPositionTick(): number | null {
 }
 function targetPositionTick(): number | null {
   const cp = engine.chainPosition();
-  if (cp && cp.meta.iter.phase === 'seg' && cp.meta.iter.target === ui.currentTargetId) return cp.tickInBar;
+  if (cp && cp.meta.iter.phase === 'seg' && cp.meta.iter.target === uiState.currentTargetId) return cp.tickInBar;
   return null;
 }
 
 function togglePlay(): void {
-  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); return; }
+  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); maybeReport(); return; }
   if (canPlayChain()) {
+    hadResults = false; editor.clearMarks();
     void engine.playChain(chain, targetsMap()).then(() => { roll.startPlayhead(); editor.startPlayhead(); startStatus(); toolbar.refresh(); });
   } else {
     void engine.play().then(() => { roll.startPlayhead(); toolbar.refresh(); });
   }
 }
-function canPlayChain(): boolean {
-  return ui.targetsEnabled && chain.segments.length > 0 && chain.segments.every((s) => !!byId(s.target));
-}
+function canPlayChain(): boolean { return uiState.targetsEnabled && chain.segments.length > 0 && chain.segments.every((s) => !!byId(s.target)); }
 function stopPlayheads(): void { roll.stopPlayhead(); editor.stopPlayhead(); stopStatus(); }
 
 let statusRaf = 0;
 function startStatus(): void { if (!statusRaf) statusRaf = requestAnimationFrame(statusTick); }
 function stopStatus(): void { if (statusRaf) cancelAnimationFrame(statusRaf); statusRaf = 0; }
 function statusTick(): void {
+  engine.pollMisses();
   const cp = engine.chainPosition();
   if (cp) {
     const it = cp.meta.iter;
@@ -209,41 +247,108 @@ function statusTick(): void {
 }
 
 function onSegment(meta: SegMeta | null): void {
-  if (meta && meta.iter.phase === 'seg' && byId(meta.iter.target)) {
-    ui.currentTargetId = meta.iter.target;
-    editor.refresh();
-  }
+  if (meta && meta.iter.phase === 'seg' && byId(meta.iter.target)) { uiState.currentTargetId = meta.iter.target; editor.refresh(); editor.clearMarks(); }
 }
 
-// ── Функции: цели ──
-function curTarget(): Target { return byId(ui.currentTargetId) ?? targets[0]!; }
+function onCheckResult(r: Result): void {
+  if (!cs.realtime) return;
+  const color = r.kind === 'miss' ? '#ff5a3c' : r.kind === 'extra' ? '#b06cff'
+    : r.klass === 'exact' ? '#2fae57' : r.klass === 'close' ? '#ffc40c' : '#ff9a3c';
+  const side = r.kind === 'hit' && r.devSec !== undefined ? (r.devSec < 0 ? 'early' : r.devSec > 0 ? 'late' : '') : '';
+  const tick = r.meta?.noteTick ?? engine.chainPosition()?.tickInBar ?? 0;
+  editor.addMark(tick, color, side);
+}
+
+// ── Проверка: источники ──
+async function setCheckMode(m: CheckMode): Promise<void> {
+  await stopSource();
+  checkMode = m;
+  engine.setCheckActive(m !== 'off');
+  checkPanel.refresh();
+  if (m === 'button') startTap();
+  else if (m === 'mic') await ensureMic();
+}
+function startTap(): void {
+  source = new TapSource({ button: checkPanel.tapButton, perfToCtx: (p) => engine.perfToCtx(p), offsetSec: () => 0 });
+  source.start(onSourceHit);
+}
+async function ensureMic(): Promise<void> {
+  if (!micInputs.length) await doRefreshInputs();
+  if (!cs.micDevice && micInputs[0]) cs.micDevice = micInputs[0].deviceId;
+  await startMic();
+}
+async function startMic(): Promise<void> {
+  try {
+    await engine.resume();
+    micChannels = await MicSource.probeChannels(cs.micDevice);
+    if (cs.micChannel !== 'all' && cs.micChannel >= micChannels) cs.micChannel = 'all';
+    const s = new MicSource(engine.audioContext(), cs.micDevice, cs.micChannel, cs.micSens);
+    await s.start(onSourceHit);
+    source = s; checkPanel.refresh();
+  } catch (e) { alert('Микрофон недоступен: ' + String(e)); checkMode = 'off'; engine.setCheckActive(false); checkPanel.refresh(); }
+}
+async function doRefreshInputs(): Promise<void> {
+  try { await requestPermission(); micInputs = await listInputs(); if (!cs.micDevice && micInputs[0]) cs.micDevice = micInputs[0].deviceId; persistCheck(); checkPanel.refresh(); }
+  catch (e) { alert('Нет доступа к аудиовходам: ' + String(e)); }
+}
+async function setMicDevice(id: string): Promise<void> { cs.micDevice = id; persistCheck(); if (checkMode === 'mic') { await stopSource(); await startMic(); } }
+async function setMicChannel(c: ChannelSel): Promise<void> { cs.micChannel = c; persistCheck(); if (checkMode === 'mic') { await stopSource(); await startMic(); } }
+async function stopSource(): Promise<void> { source?.stop(); source = null; }
+
+function onSourceHit(h: PlayerHit): void {
+  const time = h.time + calibOffset();
+  if (calibrating) { calibBuf.push(time); return; }
+  if (!engine.inChain()) return; // проверка только во время цепочки
+  hadResults = true;
+  engine.onPlayerHit(time, h.peakDb);
+}
+function calibOffset(): number { return calibOffsets[inputKey()] ?? 0; }
+function inputKey(): string { return checkMode === 'mic' ? `mic:${cs.micDevice}:${cs.micChannel}` : 'button'; }
+
+// ── Калибровка ──
+async function startCalibration(): Promise<void> {
+  if (checkMode === 'off') { alert('Сначала выберите источник проверки (Кнопка или Микрофон).'); return; }
+  if (engine.playing) engine.stop();
+  stopPlayheads();
+  calibBuf = []; calibrating = true;
+  await engine.play();
+  roll.startPlayhead(); toolbar.refresh();
+  const periodSec = 60 / pattern.bpm;
+  const durMs = LATENCY.CALIB_BARS_DEFAULT * barSeconds(pattern.meter, pattern.bpm) * MS;
+  chainPanel.setStatus(`Калибровка: стучите ровные четверти ${LATENCY.CALIB_BARS_DEFAULT} такта…`);
+  window.setTimeout(() => {
+    calibrating = false; engine.stop(); stopPlayheads(); toolbar.refresh();
+    const c = computeOffset(calibBuf, periodSec);
+    calibOffsets[inputKey()] = c.offsetSec; persistCalib();
+    chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n} ударов)`);
+  }, durMs);
+}
+
+// ── Отчёт ──
+function maybeReport(): void { if (checkMode !== 'off' && hadResults) openReport(); }
+function openReport(): void {
+  const rep = engine.report();
+  showReportModal(rep, engine.checkResults(), () => downloadJson({ app: 'metr', kind: 'report', version: 1, strictness: STRICTNESS.PRESETS[cs.strictnessIdx]?.name, report: rep }, 'metr-report.json'));
+}
+
+// ── Цели ──
+function curTarget(): Target { return byId(uiState.currentTargetId) ?? targets[0]!; }
 function byId(id: string): Target | undefined { return targets.find((t) => t.id === id); }
 function targetName(id: string): string { return byId(id)?.name ?? '?'; }
 function targetsMap(): Map<string, Pattern> { return new Map(targets.map((t) => [t.id, t.pattern])); }
-
-function makeTarget(name: string): Target {
-  return { id: uid('t'), name, pattern: { meter: { ...pattern.meter }, grid: { ...pattern.grid }, bpm: pattern.bpm, master: 1, notes: [] } };
-}
+function makeTarget(name: string): Target { return { id: uid('t'), name, pattern: { meter: { ...pattern.meter }, grid: { ...pattern.grid }, bpm: pattern.bpm, master: 1, notes: [] } }; }
 function deleteTarget(id: string): void {
   targets = targets.filter((t) => t.id !== id);
   if (!targets.length) targets = [makeTarget('Цель 1')];
-  if (!byId(ui.currentTargetId)) ui.currentTargetId = targets[0]!.id;
+  if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
   chain.segments = chain.segments.filter((s) => byId(s.target));
   persistTargets(); persistChain(); persistUi(); editor.refresh(); chainPanel.refresh();
 }
 
-// ── Функции: цепочка/библиотека ──
+// ── Цепочка/библиотека ──
 function bundle(): ChainFile { return makeChainBundle(chain, new Map(targets.map((t) => [t.id, t])), pattern); }
-function saveChainToLib(): void {
-  const b = bundle();
-  chainLib = chainLib.filter((c) => c.id !== b.id);
-  chainLib.push(b);
-  persistChainLib(); chainPanel.refresh();
-}
-function loadChainFromLib(id: string): void {
-  const b = chainLib.find((c) => c.id === id);
-  if (b) applyChainFile(b);
-}
+function saveChainToLib(): void { const b = bundle(); chainLib = chainLib.filter((c) => c.id !== b.id); chainLib.push(b); persistChainLib(); chainPanel.refresh(); }
+function loadChainFromLib(id: string): void { const b = chainLib.find((c) => c.id === id); if (b) applyChainFile(b); }
 function applyChainFile(file: ChainFile): void {
   const res = parseChain(file);
   if (!res.ok) { alert('Цепочка повреждена:\n' + res.errors.join('\n')); return; }
@@ -251,83 +356,51 @@ function applyChainFile(file: ChainFile): void {
   chain = res.chain;
   if (res.click) applyClickFile(serializeClick(res.click));
   const first = chain.segments[0]?.target;
-  if (first && byId(first)) ui.currentTargetId = first;
-  persistTargets(); persistChain(); persistUi();
-  editor.refresh(); chainPanel.refresh();
+  if (first && byId(first)) uiState.currentTargetId = first;
+  persistTargets(); persistChain(); persistUi(); editor.refresh(); chainPanel.refresh();
 }
 
-// ── Импорт/применение ──
-async function doLoadSample(): Promise<void> {
-  try { const buf = await pickAudioFile(); await engine.loadSample(buf); syncRoll(); toolbar.refresh(); }
-  catch (e) { console.warn('Сэмпл не загружен:', e); }
-}
-async function doImportClick(): Promise<void> {
-  try { const raw = await pickJsonFile(); const res = parseClick(raw); if (res.ok) applyClickFile(serializeClick(res.pattern)); else alert('Ошибки импорта:\n' + res.errors.join('\n')); }
-  catch (e) { console.warn('Импорт отменён:', e); }
-}
+// ── Импорт ──
+async function doLoadSample(): Promise<void> { try { const buf = await pickAudioFile(); await engine.loadSample(buf); syncRoll(); toolbar.refresh(); } catch (e) { console.warn('Сэмпл не загружен:', e); } }
+async function doImportClick(): Promise<void> { try { const raw = await pickJsonFile(); const res = parseClick(raw); if (res.ok) applyClickFile(serializeClick(res.pattern)); else alert('Ошибки импорта:\n' + res.errors.join('\n')); } catch (e) { console.warn('Импорт отменён:', e); } }
 async function doImportTarget(): Promise<void> {
   try {
     const raw = await pickJsonFile(); const res = parseTarget(raw);
     if (!res.ok) { alert('Ошибки цели:\n' + res.errors.join('\n')); return; }
-    const t = res.target;
-    if (byId(t.id)) t.id = uid('t'); // конфликт id → копия
-    targets.push(t); ui.currentTargetId = t.id;
-    persistTargets(); persistUi(); editor.refresh(); chainPanel.refresh();
+    const t = res.target; if (byId(t.id)) t.id = uid('t');
+    targets.push(t); uiState.currentTargetId = t.id; persistTargets(); persistUi(); editor.refresh(); chainPanel.refresh();
   } catch (e) { console.warn('Импорт цели отменён:', e); }
 }
-async function doImportChain(): Promise<void> {
-  try { const raw = await pickJsonFile(); applyChainFile(raw as ChainFile); }
-  catch (e) { console.warn('Импорт цепочки отменён:', e); }
-}
+async function doImportChain(): Promise<void> { try { const raw = await pickJsonFile(); applyChainFile(raw as ChainFile); } catch (e) { console.warn('Импорт цепочки отменён:', e); } }
 
 function applyClickFile(file: ReturnType<typeof serializeClick>): void {
   const res = parseClick(file);
   if (!res.ok) { alert('Пресет повреждён:\n' + res.errors.join('\n')); return; }
   const next = res.pattern;
-  pattern.meter = next.meter; pattern.grid = next.grid;
-  pattern.bpm = next.bpm; pattern.master = next.master; pattern.notes = next.notes;
+  pattern.meter = next.meter; pattern.grid = next.grid; pattern.bpm = next.bpm; pattern.master = next.master; pattern.notes = next.notes;
   engine.setBpm(pattern.bpm); engine.setMaster(pattern.master); engine.refresh();
   syncRoll(); toolbar.refresh(); autosave();
 }
 
 // ── Цели вкл/выкл ──
-function setTargetsEnabled(on: boolean): void {
-  ui.targetsEnabled = on; persistUi(); applyTargetsVisibility();
-}
-function applyTargetsVisibility(): void {
-  targetsEl.style.display = ui.targetsEnabled ? '' : 'none';
-}
+function setTargetsEnabled(on: boolean): void { uiState.targetsEnabled = on; persistUi(); applyTargetsVisibility(); }
+function applyTargetsVisibility(): void { targetsEl.style.display = uiState.targetsEnabled ? '' : 'none'; }
 
 // ── Хранилище ──
 function autosave(): void { saveCurrent(serializeClick(pattern)); }
 function persistTargets(): void { saveJson('metr.targets', targets.map(serializeTarget)); }
 function persistChain(): void { saveJson('metr.chain', serializeChain(chain)); }
 function persistChainLib(): void { saveJson('metr.chainlib', chainLib); }
-function persistUi(): void { saveJson('metr.ui', ui); }
+function persistUi(): void { saveJson('metr.ui', uiState); }
+function persistCheck(): void { saveJson('metr.check', cs); }
+function persistCalib(): void { saveJson('metr.calib', calibOffsets); }
 
-function loadInitialPattern(): Pattern {
-  const raw = loadCurrent();
-  if (raw) { const res = parseClick(raw); if (res.ok) return res.pattern; }
-  return defaultPattern();
-}
-function loadTargets(): Target[] {
-  const arr = loadJson<unknown[]>('metr.targets');
-  if (!Array.isArray(arr)) return [];
-  const out: Target[] = [];
-  for (const raw of arr) { const r = parseTarget(raw); if (r.ok) out.push(r.target); }
-  return out;
-}
-function loadChainState(): Chain {
-  const raw = loadJson<unknown>('metr.chain');
-  if (raw) { const r = parseChain(raw); if (r.ok) return r.chain; }
-  return defaultChain(uid('c'));
-}
-function applyPersistedTransport(): void {
-  const k = loadTransport();
-  if (k === 'deadon' || k === 'lookahead') engine.setTransportKind(k);
-}
+function loadInitialPattern(): Pattern { const raw = loadCurrent(); if (raw) { const res = parseClick(raw); if (res.ok) return res.pattern; } return defaultPattern(); }
+function loadTargets(): Target[] { const arr = loadJson<unknown[]>('metr.targets'); if (!Array.isArray(arr)) return []; const out: Target[] = []; for (const raw of arr) { const r = parseTarget(raw); if (r.ok) out.push(r.target); } return out; }
+function loadChainState(): Chain { const raw = loadJson<unknown>('metr.chain'); if (raw) { const r = parseChain(raw); if (r.ok) return r.chain; } return defaultChain(uid('c')); }
+function applyPersistedTransport(): void { const k = loadTransport(); if (k === 'deadon' || k === 'lookahead') engine.setTransportKind(k); }
 
 // ── Утилиты ──
-function panel(name: string): HTMLDivElement { const d = document.createElement('div'); d.className = `panel panel-${name}`; return d; }
+function mkPanel(name: string): HTMLDivElement { const d = document.createElement('div'); d.className = `panel panel-${name}`; return d; }
 function isTextTarget(t: EventTarget | null): boolean { const e = t as HTMLElement | null; return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT'); }
 function slug(s: string): string { return (s || 'metr').replace(/[^\wЀ-ӿ-]+/g, '_').slice(0, 40); }

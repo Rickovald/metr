@@ -76,3 +76,26 @@ input[type="range"] { accent-color: var(--accent); }
 .seg-row { display: flex; align-items: center; gap: 8px; }
 .seg-idx { width: 20px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chain-status { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; margin-top: 8px; padding: 6px 10px; background: var(--panel2); border-radius: 8px; }
+
+/* ── Этапы 3–4: проверка попадания ── */
+.check-box { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
+.inline-chk { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; color: var(--text); cursor: pointer; }
+.inline-chk input { accent-color: var(--accent); }
+.check-area { margin-top: 10px; }
+.tap-button { width: 100%; padding: 28px; font-size: 18px; font-weight: 600; background: var(--accent2); color: #fff; border: none; border-radius: 12px; cursor: pointer; user-select: none; touch-action: manipulation; }
+.tap-button:active { background: #1f55b8; transform: translateY(1px); }
+.plashka { background: #2a2416; border: 1px solid #5a4a1e; color: #e8cf8a; border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 8px; }
+.level-meter { width: 120px; height: 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.level-fill { height: 100%; width: 0; background: linear-gradient(90deg, #2fae57, #ffc40c, #ff5a3c); transition: width .05s linear; }
+
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; max-width: 640px; max-height: 86vh; overflow: auto; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; }
+.modal-head h3 { margin: 0; }
+.report-summary { margin: 8px 0 12px; line-height: 1.7; }
+.histo { display: block; width: 100%; max-width: 520px; background: var(--panel2); border-radius: 8px; margin-bottom: 12px; }
+.report-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.report-table th, .report-table td { border: 1px solid var(--line); padding: 4px 8px; text-align: center; }
+.report-table th { color: var(--muted); font-weight: 500; }
+.report-table td.good { color: #4fd07f; }
+.report-table td.bad { color: var(--bad); }

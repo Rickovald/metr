@@ -41,6 +41,9 @@ export function createRoll(container: HTMLElement, cb: RollCallbacks) {
   let cellW: number = UI.CELL_MIN_W;
   let drag: DragState | null = null;
   let raf = 0;
+  interface Mark { x: number; color: string; side: string; born: number; }
+  let marks: Mark[] = [];
+  const MARK_TTL = 1200;
 
   function layout(): { steps: number; width: number; height: number; colW: number } {
     const v = view!;
@@ -135,6 +138,17 @@ export function createRoll(container: HTMLElement, cb: RollCallbacks) {
     const octx = overlay.getContext('2d')!;
     const w = overlay.clientWidth, h = overlay.clientHeight;
     octx.clearRect(0, 0, w, h);
+    const nowMs = performance.now();
+    marks = marks.filter((m) => nowMs - m.born < MARK_TTL);
+    octx.font = '14px system-ui, sans-serif'; octx.textBaseline = 'middle';
+    for (const m of marks) {
+      const a = 1 - (nowMs - m.born) / MARK_TTL;
+      octx.globalAlpha = Math.max(0, a);
+      octx.fillStyle = m.color;
+      octx.beginPath(); octx.arc(m.x, 12, 5, 0, Math.PI * 2); octx.fill();
+      if (m.side) octx.fillText(m.side === 'early' ? '‹' : '›', m.x + (m.side === 'early' ? -14 : 8), 12);
+      octx.globalAlpha = 1;
+    }
     const pos = cb.positionTick();
     if (pos !== null && view) {
       const x = tickToX(pos);
@@ -222,11 +236,19 @@ export function createRoll(container: HTMLElement, cb: RollCallbacks) {
   base.addEventListener('pointerup', onPointerUp);
   window.addEventListener('resize', () => redraw());
 
+  function addMark(tickInBar: number, color: string, side: string): void {
+    if (!view) return;
+    marks.push({ x: tickToX(tickInBar), color, side, born: performance.now() });
+  }
+  function clearMarks(): void { marks = []; }
+
   return {
     update(v: RollView): void { view = v; redraw(); },
     redraw,
     startPlayhead,
     stopPlayhead,
+    addMark,
+    clearMarks,
   };
 }
 
