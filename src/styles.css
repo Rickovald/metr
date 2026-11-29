@@ -99,3 +99,4 @@ input[type="range"] { accent-color: var(--accent); }
 .report-table th { color: var(--muted); font-weight: 500; }
 .report-table td.good { color: #4fd07f; }
 .report-table td.bad { color: var(--bad); }
+.mic-status { font-size: 12px; margin-bottom: 8px; min-height: 16px; }

@@ -58,8 +58,10 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   const channelSel = el('select', { class: 'diag-select', onchange: (e) => { const v = (e.target as HTMLSelectElement).value; host.setMicChannel(v === 'all' ? 'all' : Number(v)); } }) as HTMLSelectElement;
   const sens = el('input', { type: 'range', class: 'master-range', min: SENS_MIN, max: SENS_MAX, step: SENS_STEP, oninput: (e) => host.setMicSens(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
   const levelBar = el('div', { class: 'level-fill' });
+  const micStatus = el('div', { class: 'mic-status muted' }, ['']);
   const micArea = el('div', { class: 'check-area' }, [
     el('div', { class: 'plashka' }, ['🎧 Играйте в наушниках, лучше через аудиокарту по кабелю — клик из колонок даёт ложные удары.']),
+    micStatus,
     el('div', { class: 'tb-row' }, [
       el('span', { class: 'tb-group' }, [el('label', {}, ['ВХОД']), deviceSel, refreshBtn]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['КАНАЛ']), channelSel]),
@@ -111,5 +113,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   meter = requestAnimationFrame(levelTick);
   void meter;
 
-  return { refresh, tapButton };
+  function setMicStatus(text: string): void { micStatus.textContent = text; }
+
+  return { refresh, tapButton, setMicStatus };
 }

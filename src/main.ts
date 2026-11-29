@@ -266,34 +266,52 @@ async function setCheckMode(m: CheckMode): Promise<void> {
   engine.setCheckActive(m !== 'off');
   checkPanel.refresh();
   if (m === 'button') startTap();
-  else if (m === 'mic') await ensureMic();
+  else if (m === 'mic') await startMic();
 }
 function startTap(): void {
   source = new TapSource({ button: checkPanel.tapButton, perfToCtx: (p) => engine.perfToCtx(p), offsetSec: () => 0 });
   source.start(onSourceHit);
 }
-async function ensureMic(): Promise<void> {
-  if (!micInputs.length) await doRefreshInputs();
-  if (!cs.micDevice && micInputs[0]) cs.micDevice = micInputs[0].deviceId;
-  await startMic();
-}
+/** Запуск микрофона. При ошибке режим НЕ сбрасывается — показываем причину. */
 async function startMic(): Promise<void> {
+  if (!MicSource.available()) {
+    checkPanel.setMicStatus('Микрофон недоступен в этом контексте. Нужен https или http://localhost — внутри предпросмотра-артефакта микрофон заблокирован браузером. Запустите приложение: npm run dev.');
+    return;
+  }
+  checkPanel.setMicStatus('Запрашиваю доступ к микрофону…');
   try {
     await engine.resume();
-    micChannels = await MicSource.probeChannels(cs.micDevice);
-    if (cs.micChannel !== 'all' && cs.micChannel >= micChannels) cs.micChannel = 'all';
     const s = new MicSource(engine.audioContext(), cs.micDevice, cs.micChannel, cs.micSens);
     await s.start(onSourceHit);
-    source = s; checkPanel.refresh();
-  } catch (e) { alert('Микрофон недоступен: ' + String(e)); checkMode = 'off'; engine.setCheckActive(false); checkPanel.refresh(); }
+    source = s;
+    micChannels = s.channelCount();
+    if (cs.micChannel !== 'all' && cs.micChannel >= micChannels) cs.micChannel = 'all';
+    try { micInputs = await listInputs(); if (!cs.micDevice && micInputs[0]) cs.micDevice = micInputs[0].deviceId; } catch { /* метки позже */ }
+    persistCheck();
+    checkPanel.setMicStatus(`Готово. Каналов на входе: ${micChannels}.`);
+    checkPanel.refresh();
+  } catch (e) {
+    source = null;
+    checkPanel.setMicStatus('Не удалось включить микрофон: ' + errMsg(e) + '. Проверьте разрешение в браузере и выбранный вход.');
+    checkPanel.refresh();
+  }
 }
 async function doRefreshInputs(): Promise<void> {
-  try { await requestPermission(); micInputs = await listInputs(); if (!cs.micDevice && micInputs[0]) cs.micDevice = micInputs[0].deviceId; persistCheck(); checkPanel.refresh(); }
-  catch (e) { alert('Нет доступа к аудиовходам: ' + String(e)); }
+  try {
+    if (MicSource.available()) await requestPermission();
+    micInputs = await listInputs();
+    if (!cs.micDevice && micInputs[0]) cs.micDevice = micInputs[0].deviceId;
+    persistCheck(); checkPanel.refresh();
+    if (checkMode === 'mic' && !source) await startMic();
+  } catch (e) { checkPanel.setMicStatus('Нет доступа к аудиовходам: ' + errMsg(e)); }
 }
 async function setMicDevice(id: string): Promise<void> { cs.micDevice = id; persistCheck(); if (checkMode === 'mic') { await stopSource(); await startMic(); } }
 async function setMicChannel(c: ChannelSel): Promise<void> { cs.micChannel = c; persistCheck(); if (checkMode === 'mic') { await stopSource(); await startMic(); } }
 async function stopSource(): Promise<void> { source?.stop(); source = null; }
+function errMsg(e: unknown): string {
+  if (e instanceof Error) return e.name === 'NotAllowedError' ? 'доступ запрещён' : e.name === 'NotFoundError' ? 'устройство не найдено' : e.message;
+  return String(e);
+}
 
 function onSourceHit(h: PlayerHit): void {
   const time = h.time + calibOffset();
