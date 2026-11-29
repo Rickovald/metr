@@ -58,6 +58,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   const channelSel = el('select', { class: 'diag-select', onchange: (e) => { const v = (e.target as HTMLSelectElement).value; host.setMicChannel(v === 'all' ? 'all' : Number(v)); } }) as HTMLSelectElement;
   const sens = el('input', { type: 'range', class: 'master-range', min: SENS_MIN, max: SENS_MAX, step: SENS_STEP, oninput: (e) => host.setMicSens(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
   const levelBar = el('div', { class: 'level-fill' });
+  const onsetCount = el('span', { class: 'onset-count' }, ['⚡ 0']);
   const micStatus = el('div', { class: 'mic-status muted' }, ['']);
   const micArea = el('div', { class: 'check-area' }, [
     el('div', { class: 'plashka' }, ['🎧 Играйте в наушниках, лучше через аудиокарту по кабелю — клик из колонок даёт ложные удары.']),
@@ -67,7 +68,9 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
       el('span', { class: 'tb-group' }, [el('label', {}, ['КАНАЛ']), channelSel]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['ЧУВСТВ.']), sens]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['УРОВЕНЬ']), el('div', { class: 'level-meter' }, [levelBar])]),
+      el('span', { class: 'tb-group' }, [el('label', {}, ['АТАК ПОЙМАНО']), onsetCount]),
     ]),
+    el('div', { class: 'muted mic-hint' }, ['Играйте — счётчик должен расти на каждую атаку. Если не растёт при движении уровня — поднимите чувствительность; если ловит лишнее — опустите.']),
   ]);
 
   container.append(row, buttonArea, micArea);
@@ -114,6 +117,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   void meter;
 
   function setMicStatus(text: string): void { micStatus.textContent = text; }
+  function setOnsetCount(n: number): void { onsetCount.textContent = `⚡ ${n}`; }
 
-  return { refresh, tapButton, setMicStatus };
+  return { refresh, tapButton, setMicStatus, setOnsetCount };
 }

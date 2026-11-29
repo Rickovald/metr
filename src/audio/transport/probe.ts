@@ -8,7 +8,7 @@ import type { Transport, LoopSchedule, FiredEvent, TransportKind, SegmentProvide
 import { secPerTick } from './timing';
 
 const MS = 1000;
-const RING = 8192;
+const RING = 2048;
 
 export interface ProbeStats {
   kind: TransportKind;

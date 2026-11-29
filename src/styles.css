@@ -100,3 +100,14 @@ input[type="range"] { accent-color: var(--accent); }
 .report-table td.good { color: #4fd07f; }
 .report-table td.bad { color: var(--bad); }
 .mic-status { font-size: 12px; margin-bottom: 8px; min-height: 16px; }
+
+/* ── отчёт: расширенный ── */
+.modal h4 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.seg-detail { margin-bottom: 10px; }
+.seg-detail-head { font-size: 12px; margin-bottom: 2px; }
+.seg-strip { display: block; width: 100%; max-width: 520px; background: var(--panel2); border-radius: 6px; }
+.legend { display: flex; gap: 14px; font-size: 12px; margin: 4px 0 8px; }
+.legend .sw { display: inline-flex; align-items: center; gap: 5px; }
+.legend .sw i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.onset-count { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; color: var(--accent); min-width: 48px; display: inline-block; }
+.mic-hint { font-size: 12px; margin-top: 6px; }

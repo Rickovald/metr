@@ -111,14 +111,18 @@ export class OnsetDetector {
       this.im[k] = 0;
     }
     this.fft.transform(this.re, this.im);
-    let flux = 0;
+    let flux = 0, total = 0;
     for (let k = 1; k < this.bins; k++) {
-      const mag = Math.hypot(this.re[k]!, this.im[k]!);
+      const rr = this.re[k]!, ii = this.im[k]!; const mag = Math.sqrt(rr * rr + ii * ii);
       const d = mag - this.prevMag[k]!;
       if (d > 0) flux += d;
+      total += mag;
       this.prevMag[k] = mag;
     }
-    this.pushFrame(flux, frameTime, peak, out);
+    // нормированный поток: доля «нового» спектра. На ровном тоне ≈0 при любой громкости,
+    // всплеск — только при смене звука (атака/новая нота).
+    const EPS = 1e-6;
+    this.pushFrame(flux / (total + EPS), frameTime, peak, out);
   }
 
   private threshold(): number {

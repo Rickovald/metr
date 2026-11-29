@@ -40,6 +40,7 @@ export function createDiagnostics(container: HTMLElement, host: DiagHost) {
 
   function fmt(n: number): string { return n.toFixed(1); }
   function tick(): void {
+    if (!details.open) return; // не считать статистику, пока панель свёрнута
     const s = host.probeStats();
     stats.textContent =
       `событий: ${s.fired} · опоздало: ${s.late} · запас min: ${fmt(s.minLeadMs)} мс · ` +

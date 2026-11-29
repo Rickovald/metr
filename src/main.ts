@@ -61,6 +61,7 @@ let calibOffsets: Record<string, number> = loadJson<Record<string, number>>('met
 let calibrating = false;
 let calibBuf: number[] = [];
 let hadResults = false;
+let micOnsets = 0;
 
 const engine = new Engine(pattern);
 engine.setGuide(uiState.guideOn, uiState.guideVol);
@@ -276,6 +277,7 @@ function startTap(): void {
 }
 /** Запуск микрофона. При ошибке режим НЕ сбрасывается — показываем причину. */
 async function startMic(): Promise<void> {
+  micOnsets = 0; checkPanel.setOnsetCount(0);
   if (!MicSource.available()) {
     checkPanel.setMicStatus('Микрофон недоступен в этом контексте. Нужен https или http://localhost — внутри предпросмотра-артефакта микрофон заблокирован браузером. Запустите приложение: npm run dev.');
     return;
@@ -316,6 +318,7 @@ function errMsg(e: unknown): string {
 }
 
 function onSourceHit(h: PlayerHit): void {
+  if (checkMode === 'mic') { micOnsets += 1; checkPanel.setOnsetCount(micOnsets); }
   const time = h.time + calibOffset();
   if (calibrating) { calibBuf.push(time); return; }
   if (!engine.inChain()) return; // проверка только во время цепочки

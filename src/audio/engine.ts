@@ -105,10 +105,17 @@ export class Engine {
     }
   }
 
+  /** Задержка вывода: нота слышна на столько позже планирования. */
+  private outputLatency(): number {
+    const c = this.ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
+    return c.outputLatency || c.baseLatency || 0;
+  }
+
   private registerExpected(time: number, ex: ExpectInfo): void {
     const p = strictnessPreset(this.strictnessIdx);
     const w = windows(p, ex.stepSec, ex.maxSec);
-    this.matcher.addExpected({ time, w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta });
+    // сравниваем с моментом СЛЫШИМОСТИ ноты (планирование + outputLatency)
+    this.matcher.addExpected({ time: time + this.outputLatency(), w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta });
   }
 
   // ───────── расписания ─────────
@@ -266,12 +273,8 @@ export class Engine {
 
   /** Перевод performance.now()-времени в время AudioContext. */
   perfToCtx(perfMs: number): number {
-    const anyCtx = this.ctx as AudioContext & { getOutputTimestamp?: () => { contextTime?: number; performanceTime?: number } };
-    const ts = anyCtx.getOutputTimestamp?.();
-    if (ts && ts.contextTime !== undefined && ts.performanceTime !== undefined) {
-      return ts.contextTime + (perfMs - ts.performanceTime) / 1000;
-    }
-    return this.ctx.currentTime - (performance.now() - perfMs) / 1000;
+    const MS = 1000;
+    return this.ctx.currentTime - (performance.now() - perfMs) / MS;
   }
 
   // ── Диагностика (H1 закрыта в пользу самописного планировщика) ──
