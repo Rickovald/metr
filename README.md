@@ -21,7 +21,7 @@
 npm install
 npm run dev      # дев-сервер Vite
 npm run build    # сборка в dist/
-npm test         # vitest (79 тестов)
+npm test         # vitest (84 теста)
 npm run lint     # eslint
 ```
 
