@@ -4,7 +4,7 @@
  *  - lead: запас audioTime − now (мс);
  *  - intervalErr: отклонение фактического интервала между событиями от идеального (мс).
  */
-import type { Transport, LoopSchedule, FiredEvent, TransportKind } from './types';
+import type { Transport, LoopSchedule, FiredEvent, TransportKind, SegmentProvider } from './types';
 import { secPerTick } from './timing';
 
 const MS = 1000;
@@ -44,6 +44,9 @@ export class Probe<P> implements Transport<P> {
   setBpm(bpm: number): void { this.bpm = bpm; this.inner.setBpm(bpm); }
   positionTick(): number { return this.inner.positionTick(); }
   onFire(cb: (e: FiredEvent<P>) => void): void { this.userCb = cb; }
+  setProgram(p: SegmentProvider<P> | null): void { this.inner.setProgram(p); }
+  onSegment(cb: (index: number, meta: unknown) => void): void { this.inner.onSegment(cb); }
+  onEnd(cb: () => void): void { this.inner.onEnd(cb); }
 
   reset(): void {
     this.leads = []; this.fired = 0; this.late = 0;

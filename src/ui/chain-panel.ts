@@ -1,0 +1,127 @@
+/** Панель цепочки: сегменты, круги, count-in, темп-план, библиотека, статус. */
+import { el, clear } from './dom';
+import { CHAIN, TIMING } from '../config/constants';
+import type { Chain, TempoPlan } from '../core/chain';
+
+export interface ChainHost {
+  chain(): Chain;
+  targetList(): Array<{ id: string; name: string }>;
+  addSegment(): void;
+  removeSegment(i: number): void;
+  moveSegment(i: number, dir: -1 | 1): void;
+  setSegmentTarget(i: number, targetId: string): void;
+  setSegmentBars(i: number, bars: number): void;
+  setLaps(n: number): void;
+  setCountIn(on: boolean, bars: number): void;
+  setTempo(plan: TempoPlan | null): void;
+  renameChain(name: string): void;
+  chainList(): Array<{ id: string; name: string }>;
+  saveChain(): void;
+  loadChain(id: string): void;
+  deleteChain(id: string): void;
+  exportChain(): void;
+  importChain(): void;
+}
+
+export function createChainPanel(container: HTMLElement, host: ChainHost) {
+  const nameInput = el('input', { type: 'text', class: 'preset-name', placeholder: 'имя цепочки', onchange: (e) => host.renameChain((e.target as HTMLInputElement).value) });
+  const selector = el('select', { class: 'diag-select', onchange: (e) => { const v = (e.target as HTMLSelectElement).value; if (v) host.loadChain(v); } }) as HTMLSelectElement;
+
+  const head = el('div', { class: 'tb-row' }, [
+    el('label', {}, ['ЦЕПОЧКА']), nameInput, selector,
+    el('button', { class: 'btn', onclick: () => host.saveChain() }, ['Сохранить']),
+    el('button', { class: 'btn btn-x', title: 'Удалить из библиотеки', onclick: () => host.deleteChain(host.chain().id) }, ['×']),
+    el('button', { class: 'btn', onclick: () => host.exportChain() }, ['Экспорт']),
+    el('button', { class: 'btn', onclick: () => host.importChain() }, ['Импорт']),
+  ]);
+
+  const segList = el('div', { class: 'seg-list' });
+  const addBtn = el('button', { class: 'btn', onclick: () => host.addSegment() }, ['+ сегмент']);
+
+  // круги + count-in
+  const lapsInput = el('input', { type: 'number', class: 'meter-num', min: 0, title: '0 = без остановки', onchange: (e) => host.setLaps(Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value)))) });
+  const ciChk = el('input', { type: 'checkbox', onchange: () => host.setCountIn(ciChk.checked, Number(ciBars.value)) }) as HTMLInputElement;
+  const ciBars = el('input', { type: 'number', class: 'meter-num', min: CHAIN.COUNTIN_MIN, max: CHAIN.COUNTIN_MAX, onchange: () => host.setCountIn(ciChk.checked, Number(ciBars.value)) }) as HTMLInputElement;
+
+  const settings = el('div', { class: 'tb-row' }, [
+    el('span', { class: 'tb-group' }, [el('label', {}, ['КРУГОВ (0=∞)']), lapsInput]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['COUNT-IN']), ciChk, ciBars, el('span', { class: 'muted' }, ['тактов'])]),
+  ]);
+
+  // темп-план
+  const tChk = el('input', { type: 'checkbox', onchange: () => applyTempo() }) as HTMLInputElement;
+  const tStart = numCell(TIMING.BPM_MIN, TIMING.BPM_MAX, applyTempo);
+  const tEvery = numCell(1, 999, applyTempo);
+  const tDelta = numCell(-100, 100, applyTempo);
+  const tMax = numCell(TIMING.BPM_MIN, TIMING.BPM_MAX, applyTempo);
+  const tempoRow = el('div', { class: 'tb-row' }, [
+    el('span', { class: 'tb-group' }, [el('label', {}, ['АВТО-ТЕМП']), tChk]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['СТАРТ']), tStart]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['КАЖДЫЕ']), tEvery, el('span', { class: 'muted' }, ['кругов'])]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['Δ BPM']), tDelta]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['ПРЕДЕЛ']), tMax]),
+  ]);
+
+  const status = el('div', { class: 'chain-status muted' }, ['—']);
+
+  container.append(head, segList, el('div', { class: 'tb-row' }, [addBtn]), settings, tempoRow, status);
+
+  function numCell(min: number, max: number, on: () => void): HTMLInputElement {
+    return el('input', { type: 'number', class: 'meter-num', min, max, onchange: on }) as HTMLInputElement;
+  }
+
+  function applyTempo(): void {
+    if (!tChk.checked) { host.setTempo(null); return; }
+    host.setTempo({
+      start: Number(tStart.value), everyLaps: Math.max(1, Number(tEvery.value)),
+      delta: Number(tDelta.value), max: Number(tMax.value),
+    });
+  }
+
+  function segRow(i: number, segTargetId: string, bars: number): HTMLElement {
+    const sel = el('select', { class: 'diag-select', onchange: (e) => host.setSegmentTarget(i, (e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
+    for (const t of host.targetList()) {
+      const opt = el('option', { value: t.id }, [t.name || '(без имени)']);
+      if (t.id === segTargetId) opt.setAttribute('selected', '');
+      sel.append(opt);
+    }
+    sel.value = segTargetId;
+    const barsInput = el('input', { type: 'number', class: 'meter-num', min: 1, value: String(bars), onchange: (e) => host.setSegmentBars(i, Math.max(1, Math.floor(Number((e.target as HTMLInputElement).value)))) });
+    return el('div', { class: 'seg-row' }, [
+      el('span', { class: 'seg-idx' }, [String(i + 1)]),
+      sel,
+      barsInput, el('span', { class: 'muted' }, ['тактов']),
+      el('button', { class: 'btn btn-x', title: 'Выше', onclick: () => host.moveSegment(i, -1) }, ['↑']),
+      el('button', { class: 'btn btn-x', title: 'Ниже', onclick: () => host.moveSegment(i, 1) }, ['↓']),
+      el('button', { class: 'btn btn-x', title: 'Удалить', onclick: () => host.removeSegment(i) }, ['×']),
+    ]);
+  }
+
+  function refresh(): void {
+    const c = host.chain();
+    if (document.activeElement !== nameInput) nameInput.value = c.name;
+    clear(selector);
+    selector.append(el('option', { value: '' }, ['— библиотека —']));
+    for (const x of host.chainList()) selector.append(el('option', { value: x.id }, [x.name || '(без имени)']));
+    selector.value = '';
+
+    clear(segList);
+    if (c.segments.length === 0) segList.append(el('div', { class: 'muted' }, ['Нет сегментов. Добавьте сегмент и выберите цель.']));
+    c.segments.forEach((s, i) => segList.append(segRow(i, s.target, s.bars)));
+
+    lapsInput.value = String(c.laps);
+    ciChk.checked = c.countIn.on;
+    ciBars.value = String(c.countIn.bars);
+
+    tChk.checked = c.tempo !== null;
+    const t = c.tempo;
+    tStart.value = String(t?.start ?? TIMING.BPM_DEFAULT);
+    tEvery.value = String(t?.everyLaps ?? CHAIN.TEMPO_EVERY_LAPS_DEFAULT);
+    tDelta.value = String(t?.delta ?? CHAIN.TEMPO_DELTA_DEFAULT);
+    tMax.value = String(t?.max ?? TIMING.BPM_MAX);
+  }
+
+  function setStatus(text: string | null): void { status.textContent = text ?? '—'; }
+
+  return { refresh, setStatus };
+}

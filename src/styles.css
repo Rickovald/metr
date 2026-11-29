@@ -64,3 +64,15 @@ input[type="range"] { accent-color: var(--accent); }
 .diag-stats { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; margin-top: 8px; }
 .diag-stats.bad { color: var(--bad); }
 .btn.active { background: var(--accent2); color: #fff; border-color: transparent; }
+
+/* ── Этап 2: цели и цепочки ── */
+.big-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--text); cursor: pointer; }
+.big-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.panel-targets { display: flex; flex-direction: column; gap: 10px; }
+.chain-box { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
+.roll-host { margin-top: 6px; }
+
+.seg-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.seg-row { display: flex; align-items: center; gap: 8px; }
+.seg-idx { width: 20px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chain-status { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; margin-top: 8px; padding: 6px 10px; background: var(--panel2); border-radius: 8px; }

@@ -3,7 +3,7 @@
  * Рендер и обработка сэмпла — чистые функции (тестируются без браузера).
  * Пул буферов строится на AudioContext.
  */
-import { SOUND, LEVEL } from '../config/constants';
+import { SOUND, LEVEL, GUIDE } from '../config/constants';
 import { SAMPLE_VOICE, BEEP_VOICES } from '../core/pattern';
 
 const DB_DIV = 20;
@@ -68,10 +68,15 @@ export function normalizePeak(buf: Float32Array, target: number): Float32Array {
 export class VoicePool {
   private pool: Array<Array<AudioBuffer | null>> = [];
   private sample: Array<AudioBuffer | null> | null = null;
+  private guideBuf: AudioBuffer;
 
   constructor(private ctx: BaseAudioContext) {
     this.buildBeeps();
+    this.guideBuf = this.makeBuffer(renderBeep(GUIDE.FREQ, GUIDE.DUR_MS, ctx.sampleRate), 1);
   }
+
+  /** Буфер guide-щелчка цели (громкость задаётся отдельной шиной). */
+  guide(): AudioBuffer { return this.guideBuf; }
 
   private buildBeeps(): void {
     for (let v = 0; v < BEEP_VOICES; v++) {
@@ -85,14 +90,16 @@ export class VoicePool {
   /** Для базового Float32Array делает буферы уровней 1..5 (индекс = уровень). */
   private makeLevels(base: Float32Array): Array<AudioBuffer | null> {
     const levels: Array<AudioBuffer | null> = [null]; // индекс 0 не используется
-    for (let L = 1; L <= LEVEL.MAX; L++) {
-      const g = levelGain(L);
-      const buf = this.ctx.createBuffer(1, base.length, this.ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < base.length; i++) data[i] = (base[i] ?? 0) * g;
-      levels[L] = buf;
-    }
+    for (let L = 1; L <= LEVEL.MAX; L++) levels[L] = this.makeBuffer(base, levelGain(L));
     return levels;
+  }
+
+  /** Создать моно-буфер из Float32Array с усилением g. */
+  private makeBuffer(base: Float32Array, g: number): AudioBuffer {
+    const buf = this.ctx.createBuffer(1, base.length, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < base.length; i++) data[i] = (base[i] ?? 0) * g;
+    return buf;
   }
 
   buffer(voice: number, level: number): AudioBuffer | null {

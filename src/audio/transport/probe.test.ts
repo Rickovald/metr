@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Probe } from './probe';
-import type { Transport, LoopSchedule, FiredEvent } from './types';
+import type { Transport, LoopSchedule, FiredEvent, SegmentProvider } from './types';
 
 /** Поддельный транспорт: позволяет вручную «выстрелить» событием. */
 class FakeTransport implements Transport<string> {
@@ -13,6 +13,9 @@ class FakeTransport implements Transport<string> {
   setBpm(_b: number): void {}
   positionTick(): number { return 0; }
   onFire(cb: (e: FiredEvent<string>) => void): void { this.cb = cb; }
+  setProgram(_p: SegmentProvider<string> | null): void {}
+  onSegment(_cb: (index: number, meta: unknown) => void): void {}
+  onEnd(_cb: () => void): void {}
   fire(e: FiredEvent<string>): void { this.cb?.(e); }
 }
 

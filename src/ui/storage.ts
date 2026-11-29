@@ -69,3 +69,13 @@ export function pickAudioFile(): Promise<ArrayBuffer> {
     input.click();
   });
 }
+
+// ── Универсальные JSON-ключи (цели, цепочки, состояние UI) ──
+export function saveJson(key: string, val: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* quota */ }
+}
+export function loadJson<T>(key: string): T | null {
+  const s = localStorage.getItem(key);
+  if (!s) return null;
+  try { return JSON.parse(s) as T; } catch { return null; }
+}

@@ -98,6 +98,27 @@ export const SOUND = {
   SAMPLE_PEAK: 0.98,
 } as const;
 
+// ─────────────────────────────────────────────────────────── CHAIN
+export const CHAIN = {
+  COUNTIN_MIN: 1,
+  COUNTIN_MAX: 8,
+  COUNTIN_DEFAULT: 1,
+  LAPS_DEFAULT: 0, // 0 = без остановки
+  TEMPO_EVERY_LAPS_DEFAULT: 2,
+  TEMPO_DELTA_DEFAULT: 5,
+  SEG_BARS_DEFAULT: 4,
+  TARGET_LEVEL_DEFAULT: 3,
+} as const;
+
+// ─────────────────────────────────────────────────────────── GUIDE
+export const GUIDE = {
+  /** Тон guide-щелчка цели: частота (Гц) и длительность (мс). */
+  FREQ: 2400,
+  DUR_MS: 28,
+  VOL_DEFAULT: 0.7,
+  ON_DEFAULT: false,
+} as const;
+
 // ─────────────────────────────────────────────────────────── UI
 export const UI = {
   CELL_H: 46,

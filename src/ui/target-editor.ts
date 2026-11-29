@@ -1,0 +1,90 @@
+/** Редактор цели: имя, выбор/создание/удаление, своя сетка, guide, ролл одной дорожки. */
+import { el, clear } from './dom';
+import { CHAIN, GUIDE, type GridDuration } from '../config/constants';
+import type { Note } from '../core/pattern';
+import type { Target } from '../core/io';
+import type { Denominator } from '../core/time';
+import { createRoll } from './roll';
+import { createGridControls } from './grid-controls';
+
+const PCT = 100;
+
+export interface TargetEditorHost {
+  currentTarget(): Target;
+  targetList(): Target[];
+  selectTarget(id: string): void;
+  newTarget(): void;
+  renameTarget(name: string): void;
+  deleteTarget(id: string): void;
+  setTargetMeter(num: number, den: Denominator): void;
+  setTargetGrid(duration: GridDuration, triplet: boolean): void;
+  exportTarget(): void;
+  importTarget(): void;
+  onTargetEdit(notes: Note[]): void;
+  targetDefaultLevel(): number;
+  setTargetDefaultLevel(level: number): void;
+  targetPositionTick(): number | null;
+  guideOn(): boolean;
+  guideVol(): number;
+  setGuide(on: boolean, vol: number): void;
+}
+
+export function createTargetEditor(container: HTMLElement, host: TargetEditorHost) {
+  const selector = el('select', { class: 'diag-select', onchange: (e) => host.selectTarget((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
+  const nameInput = el('input', { type: 'text', class: 'preset-name', placeholder: 'имя цели', onchange: (e) => host.renameTarget((e.target as HTMLInputElement).value) });
+
+  const guideChk = el('input', { type: 'checkbox', onchange: (e) => host.setGuide((e.target as HTMLInputElement).checked, host.guideVol()) }) as HTMLInputElement;
+  const guideVol = el('input', { type: 'range', class: 'master-range', min: 0, max: PCT, step: 1, oninput: (e) => host.setGuide(host.guideOn(), Number((e.target as HTMLInputElement).value) / PCT) });
+
+  const head = el('div', { class: 'tb-row' }, [
+    el('label', {}, ['ЦЕЛЬ']), selector, nameInput,
+    el('button', { class: 'btn', onclick: () => host.newTarget() }, ['+ новая']),
+    el('button', { class: 'btn btn-x', title: 'Удалить цель', onclick: () => host.deleteTarget(host.currentTarget().id) }, ['×']),
+    el('button', { class: 'btn', onclick: () => host.exportTarget() }, ['Экспорт']),
+    el('button', { class: 'btn', onclick: () => host.importTarget() }, ['Импорт']),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['GUIDE']), guideChk, guideVol]),
+  ]);
+
+  const gc = createGridControls({
+    meter: () => host.currentTarget().pattern.meter,
+    grid: () => host.currentTarget().pattern.grid,
+    setMeter: host.setTargetMeter,
+    setGrid: host.setTargetGrid,
+  });
+
+  const rollHost = el('div', { class: 'roll-host' });
+  container.append(head, gc.element, rollHost);
+
+  const roll = createRoll(rollHost, {
+    onEdit: host.onTargetEdit,
+    onLevelDefault: host.setTargetDefaultLevel,
+    defaultLevel: host.targetDefaultLevel,
+    positionTick: host.targetPositionTick,
+  });
+
+  function refresh(): void {
+    const t = host.currentTarget();
+    clear(selector);
+    for (const x of host.targetList()) {
+      const opt = el('option', { value: x.id }, [x.name || '(без имени)']);
+      if (x.id === t.id) opt.setAttribute('selected', '');
+      selector.append(opt);
+    }
+    selector.value = t.id;
+    if (document.activeElement !== nameInput) nameInput.value = t.name;
+    guideChk.checked = host.guideOn();
+    guideVol.value = String(Math.round(host.guideVol() * PCT));
+    gc.refresh();
+    roll.update({ pattern: t.pattern, voices: 1, labels: ['Удар'] });
+  }
+
+  return {
+    refresh,
+    redrawRoll: () => roll.update({ pattern: host.currentTarget().pattern, voices: 1, labels: ['Удар'] }),
+    startPlayhead: () => roll.startPlayhead(),
+    stopPlayhead: () => roll.stopPlayhead(),
+  };
+}
+
+export const TARGET_LEVEL_DEFAULT = CHAIN.TARGET_LEVEL_DEFAULT;
+export const GUIDE_VOL_DEFAULT = GUIDE.VOL_DEFAULT;

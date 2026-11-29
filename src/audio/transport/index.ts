@@ -24,5 +24,5 @@ export function createTransport<P>(
   );
 }
 
-export type { Transport, TransportKind, LoopSchedule, FiredEvent, SchedEvent } from './types';
+export type { Transport, TransportKind, LoopSchedule, FiredEvent, SchedEvent, ProgramSegment, SegmentProvider } from './types';
 export { Probe, type ProbeStats } from './probe';
