@@ -21,8 +21,8 @@ export interface CheckHost {
   micChannels(): number;
   micChannel(): ChannelSel;
   setMicChannel(c: ChannelSel): void;
-  micSens(): number;
-  setMicSens(s: number): void;
+  micSensDb(): number;
+  setMicSensDb(db: number): void;
   micLevel(): number;
   calibrate(): void;
   showReport(): void;
@@ -31,7 +31,7 @@ export interface CheckHost {
 }
 
 const PCT = 100;
-const SENS_MIN = 0.2, SENS_MAX = 5, SENS_STEP = 0.05;
+const SENS_DB_MIN = -12, SENS_DB_MAX = 12, SENS_DB_STEP = 0.5, SENS_NUM_STEP = 0.1;
 
 export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   const modeWrap = el('span', { class: 'seg' });
@@ -61,7 +61,10 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   const deviceSel = el('select', { class: 'diag-select', onchange: (e) => host.setMicDevice((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
   const refreshBtn = el('button', { class: 'btn', onclick: () => host.refreshInputs() }, ['Обновить']);
   const channelSel = el('select', { class: 'diag-select', onchange: (e) => { const v = (e.target as HTMLSelectElement).value; host.setMicChannel(v === 'all' ? 'all' : Number(v)); } }) as HTMLSelectElement;
-  const sens = el('input', { type: 'range', class: 'master-range', min: SENS_MIN, max: SENS_MAX, step: SENS_STEP, oninput: (e) => host.setMicSens(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
+  const sens = el('input', { type: 'range', class: 'master-range', min: SENS_DB_MIN, max: SENS_DB_MAX, step: SENS_DB_STEP,
+    oninput: (e) => { const v = Number((e.target as HTMLInputElement).value); sensNum.value = String(v); host.setMicSensDb(v); } }) as HTMLInputElement;
+  const sensNum = el('input', { type: 'number', class: 'db-input', min: SENS_DB_MIN, max: SENS_DB_MAX, step: SENS_NUM_STEP,
+    onchange: (e) => { let v = Number((e.target as HTMLInputElement).value); if (!Number.isFinite(v)) v = 0; v = Math.max(SENS_DB_MIN, Math.min(SENS_DB_MAX, v)); sens.value = String(v); sensNum.value = String(v); host.setMicSensDb(v); } }) as HTMLInputElement;
   const levelBar = el('div', { class: 'level-fill' });
   const onsetCount = el('span', { class: 'onset-count' }, ['⚡ 0']);
   const recChk = el('input', { type: 'checkbox', onchange: () => host.setRecording(recChk.checked) }) as HTMLInputElement;
@@ -72,7 +75,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     el('div', { class: 'tb-row' }, [
       el('span', { class: 'tb-group' }, [el('label', {}, ['ВХОД']), deviceSel, refreshBtn]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['КАНАЛ']), channelSel]),
-      el('span', { class: 'tb-group' }, [el('label', {}, ['ЧУВСТВ.']), sens]),
+      el('span', { class: 'tb-group' }, [el('label', {}, ['ЧУВСТВ.']), sens, sensNum, el('span', { class: 'unit' }, ['дБ'])]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['УРОВЕНЬ']), el('div', { class: 'level-meter' }, [levelBar])]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['АТАК ПОЙМАНО']), onsetCount]),
     ]),
@@ -113,7 +116,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     for (let i = 0; i < ch; i++) channelSel.append(el('option', { value: i }, [`Вход ${i + 1}`]));
     const cur = host.micChannel();
     channelSel.value = cur === 'all' ? 'all' : String(cur);
-    sens.value = String(host.micSens());
+    { const db = host.micSensDb(); sens.value = String(db); sensNum.value = String(db); }
     recChk.checked = host.recording();
   }
 

@@ -35,7 +35,7 @@ const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4'
 const MS = 1000;
 
 interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; guideMode: 'all' | 'countin'; currentTargetId: string; }
-interface CheckState { strictnessIdx: number; realtime: boolean; dyn: boolean; micDevice: string; micChannel: ChannelSel; micSens: number; }
+interface CheckState { strictnessIdx: number; realtime: boolean; dyn: boolean; micDevice: string; micChannel: ChannelSel; micSensDb: number; }
 
 // ── Состояние ──
 let pattern: Pattern = loadInitialPattern();
@@ -52,7 +52,13 @@ if (!targets.length) targets = [makeTarget('Цель 1')];
 if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
 
 // проверка
-const cs: CheckState = loadJson<CheckState>('metr.check') ?? { strictnessIdx: STRICTNESS.DEFAULT, realtime: CHECK.REALTIME_DEFAULT, dyn: CHECK.DYN_DEFAULT, micDevice: '', micChannel: 'all', micSens: DETECTOR.SENS_DEFAULT };
+const DB_PER_DECADE = 20;
+function dbToSens(db: number): number { return Math.pow(10, db / DB_PER_DECADE); }
+const csLoaded = loadJson<CheckState & { micSens?: number }>('metr.check');
+const cs: CheckState = csLoaded
+  ? { strictnessIdx: csLoaded.strictnessIdx, realtime: csLoaded.realtime, dyn: csLoaded.dyn, micDevice: csLoaded.micDevice, micChannel: csLoaded.micChannel,
+      micSensDb: csLoaded.micSensDb ?? (csLoaded.micSens ? Math.round(DB_PER_DECADE * Math.log10(csLoaded.micSens) * 2) / 2 : DETECTOR.SENS_DB_DEFAULT) }
+  : { strictnessIdx: STRICTNESS.DEFAULT, realtime: CHECK.REALTIME_DEFAULT, dyn: CHECK.DYN_DEFAULT, micDevice: '', micChannel: 'all', micSensDb: DETECTOR.SENS_DB_DEFAULT };
 let checkMode: CheckMode = 'off';
 let micInputs: InputDevice[] = [];
 let micChannels = 1;
@@ -172,8 +178,8 @@ const checkPanel = createCheckPanel(checkBox, {
   micChannels: () => micChannels,
   micChannel: () => cs.micChannel,
   setMicChannel(c) { void setMicChannel(c); },
-  micSens: () => cs.micSens,
-  setMicSens(s) { cs.micSens = s; (source as MicSource | null)?.setSens?.(s); persistCheck(); },
+  micSensDb: () => cs.micSensDb,
+  setMicSensDb(db) { cs.micSensDb = db; (source as MicSource | null)?.setSens?.(dbToSens(db)); persistCheck(); },
   micLevel: () => source?.level() ?? 0,
   calibrate() { void startCalibration(); },
   showReport() { openReport(); },
@@ -293,7 +299,7 @@ async function startMic(): Promise<void> {
   checkPanel.setMicStatus('Запрашиваю доступ к микрофону…');
   try {
     await engine.resume();
-    const s = new MicSource(engine.audioContext(), cs.micDevice, cs.micChannel, cs.micSens);
+    const s = new MicSource(engine.audioContext(), cs.micDevice, cs.micChannel, dbToSens(cs.micSensDb));
     await s.start(onSourceHit);
     source = s;
     micChannels = s.channelCount();
@@ -373,7 +379,7 @@ function captureJson(sampleRate: number, audioStartCtxTime: number): unknown {
   return {
     app: 'metr', kind: 'live-capture', version: 1,
     recorded: new Date().toISOString(),
-    sampleRate, audioStartCtxTime, outputLatencySec: engine.outputLatencySec(), sens: cs.micSens,
+    sampleRate, audioStartCtxTime, outputLatencySec: engine.outputLatencySec(), sensDb: cs.micSensDb, sens: dbToSens(cs.micSensDb),
     note: 'времена expected/onsets/results — в шкале AudioContext.currentTime; sampleIndex = round((time - audioStartCtxTime) * sampleRate)',
     bpm: chain.tempo?.start ?? pattern.bpm, strictness: STRICTNESS.PRESETS[cs.strictnessIdx]?.name, strictnessIdx: cs.strictnessIdx,
     detector: DETECTOR,

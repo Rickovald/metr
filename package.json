@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "start": "vite --open",
+    "build:single": "vite build --config vite.config.singlefile.ts",
+    "serve": "vite preview --open"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.20.0",

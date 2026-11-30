@@ -112,3 +112,5 @@ input[type="range"] { accent-color: var(--accent); }
 .onset-count { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; color: var(--accent); min-width: 48px; display: inline-block; }
 .mic-hint { font-size: 12px; margin-top: 6px; }
 .check-dbg { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; margin: 4px 0 8px; padding: 4px 8px; border-radius: 6px; background: var(--panel-2, rgba(255,255,255,.04)); }
+.db-input { width: 56px; font-size: 13px; padding: 2px 4px; }
+.unit { font-size: 12px; opacity: .7; margin-left: 2px; }
