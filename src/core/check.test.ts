@@ -48,6 +48,24 @@ describe('Matcher', () => {
     expect(miss).toHaveLength(0);
   });
 
+  it('опоздавшая нота в пределах capture → «на грани», а не пропуск+лишний', () => {
+    const wc = { exact: 0.02, close: 0.05, edge: 0.07, capture: 0.083 };
+    const m = new Matcher();
+    m.addExpected({ time: 1.0, w: wc, stepSec: 0.167, level: 0, dynTol: 1, meta: pos(0) });
+    const r = m.onHit(1.08); // 80мс позже: вне edge(70мс), но внутри capture(83мс)
+    expect(r.kind).toBe('hit');
+    expect(r.klass).toBe('edge');
+    expect(m.collectMisses(10)).toHaveLength(0); // нота сопоставлена, не пропуск
+  });
+
+  it('нота вне capture → пропуск + лишний удар', () => {
+    const wc = { exact: 0.02, close: 0.05, edge: 0.07, capture: 0.083 };
+    const m = new Matcher();
+    m.addExpected({ time: 1.0, w: wc, stepSec: 0.167, level: 0, dynTol: 1, meta: pos(0) });
+    expect(m.onHit(1.2).kind).toBe('extra'); // 200мс — вне capture
+    expect(m.collectMisses(10)[0]!.kind).toBe('miss');
+  });
+
   it('пропуск, если окно закрылось без удара', () => {
     const m = new Matcher();
     addNote(m, 1.0, 0);

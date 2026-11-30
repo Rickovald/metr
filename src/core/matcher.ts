@@ -52,8 +52,11 @@ export class Matcher {
     let best: Expected | null = null;
     let bestAbs = Infinity;
     for (const e of this.pending) {
+      // цепляем в пределах capture (полрасстояния до соседа), а не только edge:
+      // явно опоздавшая/ранняя нота должна считаться сыгранной «на грани», а не пропуском+лишним.
+      const cap = e.w.capture ?? e.w.edge;
       const dev = Math.abs(time - e.time);
-      if (dev <= e.w.edge && dev < bestAbs) { best = e; bestAbs = dev; }
+      if (dev <= cap && dev < bestAbs) { best = e; bestAbs = dev; }
     }
     if (!best) {
       const r: Result = { kind: 'extra', time, meta: this.lastMeta ?? undefined };
@@ -80,7 +83,7 @@ export class Matcher {
     const out: Result[] = [];
     const stillPending: Expected[] = [];
     for (const e of this.pending) {
-      if (e.time + e.w.edge + margin < now) {
+      if (e.time + (e.w.capture ?? e.w.edge) + margin < now) {
         const r: Result = { kind: 'miss', time: e.time, expectedId: e.id, meta: e.meta };
         out.push(r); this.all.push(r);
       } else stillPending.push(e);

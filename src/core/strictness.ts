@@ -2,7 +2,7 @@
 import { STRICTNESS } from '../config/constants';
 
 export interface Preset { name: string; exact: number; close: number; edge: number; dynTol: number; }
-export interface Windows { exact: number; close: number; edge: number; } // секунды, полуокно (±)
+export interface Windows { exact: number; close: number; edge: number; capture?: number; } // секунды, полуокно (±); capture — жёсткий внешний радиус (полрасстояния до соседа)
 export type Klass = 'exact' | 'close' | 'edge';
 export type Dyn = 'low' | 'ok' | 'high';
 
@@ -20,7 +20,7 @@ export function preset(i: number): Preset {
 export function windows(p: Preset, stepSec: number, maxSec: number): Windows {
   const minS = STRICTNESS.MIN_WINDOW_MS / MS;
   const w = (frac: number): number => Math.min(maxSec, Math.max(minS, frac * stepSec));
-  return { exact: w(p.exact), close: w(p.close), edge: w(p.edge) };
+  return { exact: w(p.exact), close: w(p.close), edge: w(p.edge), capture: maxSec };
 }
 
 /** Класс попадания по модулю отклонения, или null если вне окна «на грани». */
