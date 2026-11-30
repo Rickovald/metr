@@ -18,6 +18,5 @@
     "exactOptionalPropertyTypes": false,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src"],
-  "exclude": ["src/audio/input/onset-live.test.ts"]
+  "include": ["src"]
 }

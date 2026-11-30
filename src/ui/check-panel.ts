@@ -26,8 +26,6 @@ export interface CheckHost {
   micLevel(): number;
   calibrate(): void;
   showReport(): void;
-  recording(): boolean;
-  setRecording(b: boolean): void;
 }
 
 const PCT = 100;
@@ -50,8 +48,6 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     calibBtn, reportBtn,
   ]);
 
-  // Живая диагностика связки «удар → сопоставление» (видна при включённой проверке)
-  const checkDbg = el('div', { class: 'check-dbg muted' }, ['—']);
 
   // Кнопка для ударов
   const tapButton = el('button', { class: 'tap-button' }, ['СТУЧИ ЗДЕСЬ (или любая клавиша, кроме пробела)']);
@@ -67,7 +63,6 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     onchange: (e) => { let v = Number((e.target as HTMLInputElement).value); if (!Number.isFinite(v)) v = 0; v = Math.max(SENS_DB_MIN, Math.min(SENS_DB_MAX, v)); sens.value = String(v); sensNum.value = String(v); host.setMicSensDb(v); } }) as HTMLInputElement;
   const levelBar = el('div', { class: 'level-fill' });
   const onsetCount = el('span', { class: 'onset-count' }, ['⚡ 0']);
-  const recChk = el('input', { type: 'checkbox', onchange: () => host.setRecording(recChk.checked) }) as HTMLInputElement;
   const micStatus = el('div', { class: 'mic-status muted' }, ['']);
   const micArea = el('div', { class: 'check-area' }, [
     el('div', { class: 'plashka' }, ['🎧 Играйте в наушниках, лучше через аудиокарту по кабелю — клик из колонок даёт ложные удары.']),
@@ -80,10 +75,9 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
       el('span', { class: 'tb-group' }, [el('label', {}, ['АТАК ПОЙМАНО']), onsetCount]),
     ]),
     el('div', { class: 'muted mic-hint' }, ['Играйте — счётчик должен расти на каждую атаку. Если не растёт при движении уровня — поднимите чувствительность; если ловит лишнее — опустите.']),
-    el('label', { class: 'inline-chk rec-row' }, [recChk, el('span', {}, [' ⏺ Запись для анализа (WAV + JSON скачаются по «Стоп»)'])]),
   ]);
 
-  container.append(row, checkDbg, buttonArea, micArea);
+  container.append(row, buttonArea, micArea);
 
   function segBtn(label: string, m: CheckMode): HTMLButtonElement {
     return el('button', { class: host.mode() === m ? 'seg-btn active' : 'seg-btn', onclick: () => host.setMode(m) }, [label]);
@@ -98,7 +92,6 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     dynChk.checked = host.dyn();
     buttonArea.style.display = m === 'button' ? '' : 'none';
     micArea.style.display = m === 'mic' ? '' : 'none';
-    checkDbg.style.display = m === 'off' ? 'none' : '';
 
     clear(deviceSel);
     const inputs = host.micInputs();
@@ -117,7 +110,6 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     const cur = host.micChannel();
     channelSel.value = cur === 'all' ? 'all' : String(cur);
     { const db = host.micSensDb(); sens.value = String(db); sensNum.value = String(db); }
-    recChk.checked = host.recording();
   }
 
   let meter = 0;
@@ -130,7 +122,6 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
 
   function setMicStatus(text: string): void { micStatus.textContent = text; }
   function setOnsetCount(n: number): void { onsetCount.textContent = `⚡ ${n}`; }
-  function setCheckDebug(text: string): void { checkDbg.textContent = text; }
 
-  return { refresh, tapButton, setMicStatus, setOnsetCount, setCheckDebug };
+  return { refresh, tapButton, setMicStatus, setOnsetCount };
 }
