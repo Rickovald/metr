@@ -29,6 +29,8 @@ export interface TargetEditorHost {
   setGuide(on: boolean, vol: number): void;
   guideMode(): 'all' | 'countin';
   setGuideMode(m: 'all' | 'countin'): void;
+  previewTarget(): void;
+  isPreviewing(): boolean;
 }
 
 export function createTargetEditor(container: HTMLElement, host: TargetEditorHost) {
@@ -39,8 +41,9 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
   const guideVol = el('input', { type: 'range', class: 'master-range', min: 0, max: PCT, step: 1, oninput: (e) => host.setGuide(host.guideOn(), Number((e.target as HTMLInputElement).value) / PCT) });
   const guideModeWrap = el('span', { class: 'seg' });
 
+  const previewBtn = el('button', { class: 'btn btn-play', title: 'Прослушать цель (клик + гайд, один такт по кругу)', onclick: () => host.previewTarget() }, ['▶ Прослушать']) as HTMLButtonElement;
   const head = el('div', { class: 'tb-row' }, [
-    el('label', {}, ['ЦЕЛЬ']), selector, nameInput,
+    el('label', {}, ['ЦЕЛЬ']), selector, nameInput, previewBtn,
     el('button', { class: 'btn', onclick: () => host.newTarget() }, ['+ новая']),
     el('button', { class: 'btn btn-x', title: 'Удалить цель', onclick: () => host.deleteTarget(host.currentTarget().id) }, ['×']),
     el('button', { class: 'btn', onclick: () => host.exportTarget() }, ['Экспорт']),
@@ -83,6 +86,7 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
       el('button', { class: gm === 'countin' ? 'seg-btn active' : 'seg-btn', onclick: () => host.setGuideMode('countin') }, ['только count-in']),
       el('button', { class: gm === 'all' ? 'seg-btn active' : 'seg-btn', onclick: () => host.setGuideMode('all') }, ['всегда']),
     );
+    previewBtn.textContent = host.isPreviewing() ? '■ Стоп' : '▶ Прослушать';
     gc.refresh();
     roll.update({ pattern: t.pattern, voices: 1, labels: ['Удар'] });
   }

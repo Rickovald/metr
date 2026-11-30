@@ -67,6 +67,7 @@ let calibOffsets: Record<string, number> = loadJson<Record<string, number>>('met
 let calibrating = false;
 let calibBuf: number[] = [];
 let hadResults = false;
+let previewing = false;
 let micOnsets = 0;
 
 const engine = new Engine(pattern);
@@ -136,6 +137,8 @@ const editor = createTargetEditor(editorBox, {
   setGuide(on, vol) { uiState.guideOn = on; uiState.guideVol = vol; engine.setGuide(on, vol); persistUi(); },
   guideMode: () => uiState.guideMode,
   setGuideMode(m) { uiState.guideMode = m; engine.setGuideMode(m); persistUi(); editor.refresh(); },
+  previewTarget: () => togglePreview(),
+  isPreviewing: () => previewing,
 });
 
 const chainPanel = createChainPanel(chainBox, {
@@ -221,13 +224,14 @@ function clickPositionTick(): number | null {
   return engine.inChain() ? pt % clickBarTicks() : pt;
 }
 function targetPositionTick(): number | null {
+  if (previewing) return engine.playing ? engine.positionTick() : null;
   const cp = engine.chainPosition();
   if (cp && (cp.meta.iter.phase === 'seg' || cp.meta.iter.phase === 'segcountin') && cp.meta.iter.target === uiState.currentTargetId) return cp.tickInBar;
   return null;
 }
 
 function togglePlay(): void {
-  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); maybeReport(); return; }
+  if (engine.playing) { const wasPreview = previewing; previewing = false; engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); editor.refresh(); if (!wasPreview) maybeReport(); return; }
   if (canPlayChain()) {
     hadResults = false; editor.clearMarks();
     void engine.playChain(chain, targetsMap()).then(() => { roll.startPlayhead(); editor.startPlayhead(); startStatus(); toolbar.refresh(); });
@@ -236,6 +240,13 @@ function togglePlay(): void {
   }
 }
 function canPlayChain(): boolean { return uiState.targetsEnabled && chain.segments.length > 0 && chain.segments.every((s) => !!byId(s.target)); }
+
+function togglePreview(): void {
+  if (previewing) { previewing = false; engine.stop(); stopPlayheads(); editor.refresh(); toolbar.refresh(); return; }
+  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); }
+  previewing = true;
+  void engine.previewTarget(curTarget().pattern).then(() => { editor.startPlayhead(); editor.refresh(); toolbar.refresh(); });
+}
 function stopPlayheads(): void { roll.stopPlayhead(); editor.stopPlayhead(); stopStatus(); }
 
 let statusRaf = 0;

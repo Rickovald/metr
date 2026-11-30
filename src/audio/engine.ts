@@ -222,6 +222,22 @@ export class Engine {
     this.transport.start();
   }
 
+  /** Прослушать цель: один такт клика (натянут на такт цели) + ноты цели звуком гайда
+   *  на мастере (слышно независимо от вкл/выкл гайда), зациклено. Для проверки, что натыкал. */
+  async previewTarget(target: Pattern): Promise<void> {
+    await this.resume();
+    this.program = null;
+    this.transport.setProgram(null);
+    const loopTicks = barTicks(target.meter);
+    const map = new Map<number, Hit[]>();
+    for (const ev of this.clickEvents(loopTicks)) map.set(ev.tick, [...(map.get(ev.tick) ?? []), ...ev.payload]);
+    const g = this.pool.guide();
+    for (const n of target.notes) { if (n.tick < loopTicks) push(map, n.tick, { buffer: g, bus: 'master' }); }
+    this.transport.setSchedule({ loopTicks, ppqn: TIMING.PPQ, events: toEvents(map) });
+    this.probe.reset();
+    this.transport.start();
+  }
+
   async playChain(chain: Chain, targets: Targets): Promise<void> {
     await this.resume();
     if (this.checkActive) this.resetCheck();

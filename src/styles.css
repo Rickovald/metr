@@ -113,3 +113,4 @@ input[type="range"] { accent-color: var(--accent); }
 .mic-hint { font-size: 12px; margin-top: 6px; }
 .db-input { width: 56px; font-size: 13px; padding: 2px 4px; }
 .unit { font-size: 12px; opacity: .7; margin-left: 2px; }
+.btn-play { font-weight: 600; }
