@@ -28,7 +28,7 @@ import { showReportModal } from './ui/report-modal';
 import { el } from './ui/dom';
 import {
   saveCurrent, loadCurrent, savePresets, loadPresets,
-  saveJson, loadJson, downloadJson, pickJsonFile, pickAudioFile,
+  saveJson, loadJson, downloadJson, downloadWav, pickJsonFile, pickAudioFile,
 } from './ui/storage';
 
 const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4', 'Сэмпл'];
@@ -62,6 +62,9 @@ let calibrating = false;
 let calibBuf: number[] = [];
 let hadResults = false;
 let micOnsets = 0;
+let recordArmed = false;
+let recActive = false;
+let recOnsets: Array<{ time: number; peakDb?: number }> = [];
 
 const engine = new Engine(pattern);
 engine.setGuide(uiState.guideOn, uiState.guideVol);
@@ -174,6 +177,8 @@ const checkPanel = createCheckPanel(checkBox, {
   micLevel: () => source?.level() ?? 0,
   calibrate() { void startCalibration(); },
   showReport() { openReport(); },
+  recording: () => recordArmed,
+  setRecording(b) { recordArmed = b; },
 });
 
 const presetsUi = createPresets(presetEl, {
@@ -191,7 +196,7 @@ const diag = createDiagnostics(diagEl, {
 });
 
 engine.onSegment((meta) => onSegment(meta));
-engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); maybeReport(); });
+engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); finishRecording(); maybeReport(); });
 engine.onResult((r) => onCheckResult(r));
 
 // ── Первичная отрисовка ──
@@ -220,9 +225,10 @@ function targetPositionTick(): number | null {
 }
 
 function togglePlay(): void {
-  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); maybeReport(); return; }
+  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); finishRecording(); maybeReport(); return; }
   if (canPlayChain()) {
     hadResults = false; editor.clearMarks();
+    if (recordArmed && checkMode === 'mic' && source instanceof MicSource) { recOnsets = []; recActive = true; source.startRecording(); }
     void engine.playChain(chain, targetsMap()).then(() => { roll.startPlayhead(); editor.startPlayhead(); startStatus(); toolbar.refresh(); });
   } else {
     void engine.play().then(() => { roll.startPlayhead(); toolbar.refresh(); });
@@ -320,6 +326,7 @@ function errMsg(e: unknown): string {
 
 function onSourceHit(h: PlayerHit): void {
   if (checkMode === 'mic') { micOnsets += 1; checkPanel.setOnsetCount(micOnsets); }
+  if (recActive) recOnsets.push({ time: h.time, peakDb: h.peakDb });
   const time = h.time + calibOffset();
   if (calibrating) { calibBuf.push(time); return; }
   if (!engine.inChain()) return; // проверка только во время цепочки
@@ -346,6 +353,36 @@ async function startCalibration(): Promise<void> {
     calibOffsets[inputKey()] = c.offsetSec; persistCalib();
     chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n} ударов)`);
   }, durMs);
+}
+
+// ── Запись для анализа (временная) ──
+function finishRecording(): void {
+  if (!recActive) return;
+  recActive = false;
+  if (!(source instanceof MicSource)) return;
+  const rec = source.stopRecording();
+  if (rec.samples.length === 0) { chainPanel.setStatus('Запись пуста (нет аудио со входа)'); return; }
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  downloadWav(rec.samples, rec.sampleRate, `metr-live-${stamp}.wav`);
+  downloadJson(captureJson(rec.sampleRate, rec.startTime), `metr-live-${stamp}.json`);
+  const secs = (rec.samples.length / rec.sampleRate).toFixed(1);
+  chainPanel.setStatus(`Запись сохранена: ${secs} c аудио + JSON (${engine.checkResults().length} вердиктов)`);
+}
+function captureJson(sampleRate: number, audioStartCtxTime: number): unknown {
+  return {
+    app: 'metr', kind: 'live-capture', version: 1,
+    recorded: new Date().toISOString(),
+    sampleRate, audioStartCtxTime, outputLatencySec: engine.outputLatencySec(),
+    note: 'времена expected/onsets/results — в шкале AudioContext.currentTime; sampleIndex = round((time - audioStartCtxTime) * sampleRate)',
+    bpm: chain.tempo?.start ?? pattern.bpm, strictness: STRICTNESS.PRESETS[cs.strictnessIdx]?.name, strictnessIdx: cs.strictnessIdx,
+    detector: DETECTOR,
+    chain: { name: chain.name, laps: chain.laps, countIn: chain.countIn, segCountIn: chain.segCountIn, tempo: chain.tempo, segments: chain.segments },
+    guideMode: uiState.guideMode, guideOn: engine.guideEnabled(),
+    targets: targets.map((t) => ({ id: t.id, name: t.name, meter: t.pattern.meter, notes: t.pattern.notes })),
+    expected: engine.expectedLog(),
+    onsets: recOnsets,
+    results: engine.checkResults(),
+  };
 }
 
 // ── Отчёт ──

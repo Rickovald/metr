@@ -33,6 +33,9 @@ export class MicSource implements HitSource {
   private url: string | null = null;
   private lvl = 0;
   private chCount = 1;
+  private recChunks: Float32Array[] = [];
+  private recStart = 0;
+  private recOn = false;
   private static moduleReady = new WeakSet<AudioContext>();
 
   constructor(private ctx: AudioContext, private deviceId: string, private channel: ChannelSel, private sens: number) {}
@@ -73,6 +76,8 @@ export class MicSource implements HitSource {
       const d = e.data;
       if (d.type === 'onset') onHit({ time: d.time, peakDb: d.peakDb });
       else if (d.type === 'level') this.lvl = d.level;
+      else if (d.type === 'recstart') this.recStart = d.startTime;
+      else if (d.type === 'audio' && this.recOn) this.recChunks.push(d.samples as Float32Array);
     };
     if (this.channel === 'all' || this.chCount <= 1) {
       this.src.connect(this.node);
@@ -90,6 +95,17 @@ export class MicSource implements HitSource {
     this.stream?.getTracks().forEach((t) => t.stop());
     if (this.url) URL.revokeObjectURL(this.url);
     this.stream = null; this.src = null; this.node = null; this.splitter = null; this.url = null;
+  }
+  /** Начать запись моно-сигнала детектора (тот же сигнал, что анализируется). */
+  startRecording(): void { this.recChunks = []; this.recStart = 0; this.recOn = true; this.node?.port.postMessage({ rec: true }); }
+  /** Остановить запись и забрать сэмплы + время старта (в шкале AudioContext.currentTime) + sampleRate. */
+  stopRecording(): { samples: Float32Array; startTime: number; sampleRate: number } {
+    this.recOn = false; this.node?.port.postMessage({ rec: false });
+    let n = 0; for (const c of this.recChunks) n += c.length;
+    const all = new Float32Array(n); let o = 0;
+    for (const c of this.recChunks) { all.set(c, o); o += c.length; }
+    this.recChunks = [];
+    return { samples: all, startTime: this.recStart, sampleRate: this.ctx.sampleRate };
   }
   level(): number { return this.lvl; }
 }

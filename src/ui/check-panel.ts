@@ -26,6 +26,8 @@ export interface CheckHost {
   micLevel(): number;
   calibrate(): void;
   showReport(): void;
+  recording(): boolean;
+  setRecording(b: boolean): void;
 }
 
 const PCT = 100;
@@ -62,6 +64,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   const sens = el('input', { type: 'range', class: 'master-range', min: SENS_MIN, max: SENS_MAX, step: SENS_STEP, oninput: (e) => host.setMicSens(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
   const levelBar = el('div', { class: 'level-fill' });
   const onsetCount = el('span', { class: 'onset-count' }, ['⚡ 0']);
+  const recChk = el('input', { type: 'checkbox', onchange: () => host.setRecording(recChk.checked) }) as HTMLInputElement;
   const micStatus = el('div', { class: 'mic-status muted' }, ['']);
   const micArea = el('div', { class: 'check-area' }, [
     el('div', { class: 'plashka' }, ['🎧 Играйте в наушниках, лучше через аудиокарту по кабелю — клик из колонок даёт ложные удары.']),
@@ -74,6 +77,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
       el('span', { class: 'tb-group' }, [el('label', {}, ['АТАК ПОЙМАНО']), onsetCount]),
     ]),
     el('div', { class: 'muted mic-hint' }, ['Играйте — счётчик должен расти на каждую атаку. Если не растёт при движении уровня — поднимите чувствительность; если ловит лишнее — опустите.']),
+    el('label', { class: 'inline-chk rec-row' }, [recChk, el('span', {}, [' ⏺ Запись для анализа (WAV + JSON скачаются по «Стоп»)'])]),
   ]);
 
   container.append(row, checkDbg, buttonArea, micArea);
@@ -110,6 +114,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     const cur = host.micChannel();
     channelSel.value = cur === 'all' ? 'all' : String(cur);
     sens.value = String(host.micSens());
+    recChk.checked = host.recording();
   }
 
   let meter = 0;

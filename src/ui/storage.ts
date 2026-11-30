@@ -71,3 +71,21 @@ export function pickAudioFile(): Promise<ArrayBuffer> {
     input.click();
   });
 }
+
+/** Скачать моно Float32 как 16-бит PCM WAV. */
+export function downloadWav(samples: Float32Array, sampleRate: number, filename: string): void {
+  const BYTES = 2, HDR = 44, FULL = 0x7fff, PCM = 1, MONO = 1, BITS = 16;
+  const buf = new ArrayBuffer(HDR + samples.length * BYTES);
+  const v = new DataView(buf);
+  const str = (off: number, s2: string): void => { for (let i = 0; i < s2.length; i++) v.setUint8(off + i, s2.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, HDR - 8 + samples.length * BYTES, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, HDR - 28, true); v.setUint16(20, PCM, true); v.setUint16(22, MONO, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * BYTES, true); v.setUint16(32, BYTES, true); v.setUint16(34, BITS, true);
+  str(36, 'data'); v.setUint32(40, samples.length * BYTES, true);
+  let o = HDR;
+  for (let i = 0; i < samples.length; i++) { let x = samples[i]!; x = x > 1 ? 1 : x < -1 ? -1 : x; v.setInt16(o, Math.round(x * FULL), true); o += BYTES; }
+  const blob = new Blob([buf], { type: 'audio/wav' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

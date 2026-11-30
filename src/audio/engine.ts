@@ -68,6 +68,7 @@ export class Engine {
   private dbgExpected = 0;
   private dbgHits = 0;
   private dbgDropped = 0;
+  private expLog: Array<{ time: number; stepSec: number; level?: number; meta: SegPos }> = [];
 
   constructor(private pattern: Pattern) {
     const Ctx: typeof AudioContext =
@@ -119,7 +120,9 @@ export class Engine {
     const w = windows(p, ex.stepSec, ex.maxSec);
     // сравниваем с моментом СЛЫШИМОСТИ ноты (планирование + outputLatency)
     this.dbgExpected += 1;
-    this.matcher.addExpected({ time: time + this.outputLatency(), w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta });
+    const audible = time + this.outputLatency();
+    this.expLog.push({ time: audible, stepSec: ex.stepSec, level: ex.level, meta: ex.meta });
+    this.matcher.addExpected({ time: audible, w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta });
   }
 
   // ───────── расписания ─────────
@@ -252,7 +255,7 @@ export class Engine {
   setCheckActive(on: boolean): void { this.checkActive = on; if (!on) this.resetCheck(); }
   setStrictness(i: number): void { this.strictnessIdx = i; }
   setDynCheck(on: boolean): void { this.dynCheck = on; }
-  resetCheck(): void { this.matcher.reset(); this.dynRange.reset(); this.dbgExpected = 0; this.dbgHits = 0; this.dbgDropped = 0; }
+  resetCheck(): void { this.matcher.reset(); this.dynRange.reset(); this.dbgExpected = 0; this.dbgHits = 0; this.dbgDropped = 0; this.expLog = []; }
   onResult(cb: (r: Result) => void): void { this.resultCb = cb; }
 
   /** Удар игрока: time в шкале ctx, peakDb для динамики (микрофон). */
@@ -275,6 +278,8 @@ export class Engine {
 
   report(): ReturnType<typeof buildReport> { return buildReport(this.matcher.results()); }
   checkResults(): Result[] { return this.matcher.results(); }
+  expectedLog(): Array<{ time: number; stepSec: number; level?: number; meta: SegPos }> { return this.expLog.slice(); }
+  outputLatencySec(): number { return this.outputLatency(); }
   checkDebug(): string {
     let hit = 0, extra = 0, miss = 0;
     for (const r of this.matcher.results()) { if (r.kind === 'hit') hit++; else if (r.kind === 'extra') extra++; else miss++; }
