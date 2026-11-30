@@ -2,7 +2,7 @@
  * Аудио-движок: AudioContext, пул голосов, шины master/guide, транспорт (с probe),
  * цепочка (программа сегментов) и проверка попадания (matcher по guide-нотам).
  */
-import { TIMING, GUIDE, DYNAMICS } from '../config/constants';
+import { TIMING, GUIDE, DYNAMICS, DETECTOR } from '../config/constants';
 import { type Pattern } from '../core/pattern';
 import { barTicks, secPerTick, stepTicks, parseGridKey } from '../core/time';
 import { type Chain, type Iter, describeIteration } from '../core/chain';
@@ -54,6 +54,7 @@ export class Engine {
   private program: ((index: number) => ProgramSegment<ClickPayload> | null) | null = null;
   private curMeta: SegMeta | null = null;
   private segCb: ((meta: SegMeta | null) => void) | null = null;
+  private hintCb: ((refractoryMs: number) => void) | null = null;
   private endCb: (() => void) | null = null;
   private guideOn: boolean = GUIDE.ON_DEFAULT;
   private guideMode: 'all' | 'countin' = 'all';
@@ -165,6 +166,14 @@ export class Engine {
       const checked = iter.phase === 'seg';                  // проверяем только реальный сегмент
       const sound = this.guideOn && (iter.phase === 'segcountin' || this.guideMode === 'all');
       this.addGuide(map, target, { lap: iter.lap, segIndex: iter.segIndex, bars: iter.bars, bpm: iter.bpm }, targetBar, segTicks, sound, checked);
+      if (checked && this.checkActive && target.notes.length) {
+        let minStep = Infinity;
+        for (const n of target.notes) { const st = stepTicks(parseGridKey(n.grid)); if (st < minStep) minStep = st; }
+        const MS = 1000;
+        const refr = Math.min(DETECTOR.REFRACTORY_MAX_MS,
+          Math.max(DETECTOR.REFRACTORY_MIN_MS, minStep * secPerTick(iter.bpm) * DETECTOR.REFRACTORY_FRAC * MS));
+        this.hintCb?.(refr);
+      }
     }
     return {
       schedule: { loopTicks: segTicks, ppqn: TIMING.PPQ, events: toEvents(map) },
@@ -249,6 +258,8 @@ export class Engine {
   }
 
   onSegment(cb: (meta: SegMeta | null) => void): void { this.segCb = cb; }
+  /** Подсказка детектору: рефрактерный период под сетку текущего сегмента. */
+  onDetectorHint(cb: (refractoryMs: number) => void): void { this.hintCb = cb; }
   onEnd(cb: () => void): void { this.endCb = cb; }
 
   // ───────── проверка ─────────

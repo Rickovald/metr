@@ -99,4 +99,34 @@ describe('OnsetDetector', () => {
     const onsets = run(clip(concat([silence(0.2), tone(110, 1.5, 1.6)]), 1));
     expect(onsets.length).toBeLessThanOrEqual(3);
   });
+
+  it('рефрактер контролирует мин. расстояние между атаками (адаптивно под сетку)', () => {
+    // два чётких щипка в 150 мс: при коротком рефрактере — две атаки, при длинном вторая давится
+    const sig = concat([silence(0.3), pluck(330, 0.1), silence(0.05), pluck(330, 0.4)]);
+    const near = new OnsetDetector(SR, 3);
+    const out1: Onset[] = [];
+    for (let i = 0; i < sig.length; i += HOP) for (const o of near.process(sig.subarray(i, Math.min(i + HOP, sig.length)), i / SR)) out1.push(o);
+    expect(out1.length).toBeGreaterThanOrEqual(2);
+
+    const far = new OnsetDetector(SR, 3);
+    far.setRefractory(300); // как для медленной сетки — вторая атака внутри окна давится
+    const out2: Onset[] = [];
+    for (let i = 0; i < sig.length; i += HOP) for (const o of far.process(sig.subarray(i, Math.min(i + HOP, sig.length)), i / SR)) out2.push(o);
+    expect(out2.length).toBe(1);
+  });
+
+  it('звенящая нота с колебанием амплитуды → длинный рефрактер не дробит её', () => {
+    // имитация открытой ноты: биения двух расстроенных партиалов + медленная атака, 0.6с
+    const n = Math.round(0.6 * SR); const a = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const env = Math.min(1, i / (0.05 * SR)) * Math.exp(-i / (0.9 * SR));
+      a[i] = 0.5 * env * (Math.sin(2 * Math.PI * 220 * i / SR) + Math.sin(2 * Math.PI * 223 * i / SR));
+    }
+    const sig = concat([silence(0.3), a]);
+    const det = new OnsetDetector(SR, 2);
+    det.setRefractory(400);
+    const out: Onset[] = [];
+    for (let i = 0; i < sig.length; i += HOP) for (const o of det.process(sig.subarray(i, Math.min(i + HOP, sig.length)), i / SR)) out.push(o);
+    expect(out.length).toBeLessThanOrEqual(2); // одна нота — не «пулемёт» из биений
+  });
 });

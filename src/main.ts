@@ -196,6 +196,7 @@ const diag = createDiagnostics(diagEl, {
 });
 
 engine.onSegment((meta) => onSegment(meta));
+engine.onDetectorHint((ms) => { if (source instanceof MicSource) source.setRefractory(ms); });
 engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); finishRecording(); maybeReport(); });
 engine.onResult((r) => onCheckResult(r));
 
@@ -372,7 +373,7 @@ function captureJson(sampleRate: number, audioStartCtxTime: number): unknown {
   return {
     app: 'metr', kind: 'live-capture', version: 1,
     recorded: new Date().toISOString(),
-    sampleRate, audioStartCtxTime, outputLatencySec: engine.outputLatencySec(),
+    sampleRate, audioStartCtxTime, outputLatencySec: engine.outputLatencySec(), sens: cs.micSens,
     note: 'времена expected/onsets/results — в шкале AudioContext.currentTime; sampleIndex = round((time - audioStartCtxTime) * sampleRate)',
     bpm: chain.tempo?.start ?? pattern.bpm, strictness: STRICTNESS.PRESETS[cs.strictnessIdx]?.name, strictnessIdx: cs.strictnessIdx,
     detector: DETECTOR,

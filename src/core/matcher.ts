@@ -34,12 +34,15 @@ export class Matcher {
   private all: Result[] = [];
   private seq = 0;
 
-  reset(): void { this.pending = []; this.all = []; this.seq = 0; }
+  reset(): void { this.lastMeta = null; this.pending = []; this.all = []; this.seq = 0; }
 
   nextId(): number { this.seq += 1; return this.seq; }
 
+  private lastMeta: SegPos | null = null;
+
   addExpected(e: Omit<Expected, 'id'>): number {
     const id = this.nextId();
+    this.lastMeta = e.meta;
     this.pending.push({ ...e, id });
     return id;
   }
@@ -53,7 +56,7 @@ export class Matcher {
       if (dev <= e.w.edge && dev < bestAbs) { best = e; bestAbs = dev; }
     }
     if (!best) {
-      const r: Result = { kind: 'extra', time };
+      const r: Result = { kind: 'extra', time, meta: this.lastMeta ?? undefined };
       this.all.push(r);
       return r;
     }

@@ -21,8 +21,9 @@ class OnsetProcessor extends AudioWorkletProcessor {
     super();
     this.det = new OnsetDetector(sampleRate, options?.processorOptions?.sens ?? 1);
     this.port.onmessage = (e: MessageEvent): void => {
-      const d = e.data as { sens?: number; rec?: boolean };
+      const d = e.data as { sens?: number; rec?: boolean; refractoryMs?: number };
       if (d && d.sens !== undefined) this.det.setSensitivity(d.sens);
+      if (d && d.refractoryMs !== undefined) this.det.setRefractory(d.refractoryMs);
       if (d && d.rec !== undefined) {
         this.rec = d.rec;
         this.recPos = 0;

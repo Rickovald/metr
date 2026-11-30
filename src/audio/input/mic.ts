@@ -89,6 +89,7 @@ export class MicSource implements HitSource {
   }
 
   setSens(sens: number): void { this.sens = sens; this.node?.port.postMessage({ sens }); }
+  setRefractory(ms: number): void { this.node?.port.postMessage({ refractoryMs: ms }); }
 
   stop(): void {
     try { this.src?.disconnect(); this.splitter?.disconnect(); this.node?.disconnect(); } catch { /* ignore */ }

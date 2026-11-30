@@ -75,6 +75,7 @@ export class OnsetDetector {
   private t1 = 0;
   private peak1 = 0;
   private lastOnset = -1e9;
+  private refractoryMs: number = DETECTOR.REFRACTORY_MS;
 
   constructor(private sampleRate: number, private sens: number = DETECTOR.SENS_DEFAULT) {
     this.fft = new FFT(this.size);
@@ -91,6 +92,7 @@ export class OnsetDetector {
   }
 
   setSensitivity(s: number): void { this.sens = s; }
+  setRefractory(ms: number): void { this.refractoryMs = ms; }
 
   /** Подать блок сэмплов. blockStartTime — время начала блока (сек). Возвращает атаки. */
   process(block: Float32Array, blockStartTime: number): Onset[] {
@@ -157,7 +159,7 @@ export class OnsetDetector {
     const thr = this.threshold();
     const isLocalMax = this.f1 >= this.f2 && this.f1 > flux;
     if (this.fluxHist.length >= DETECTOR.MIN_HIST && isLocalMax && this.f1 > thr
-        && this.peak1 > DETECTOR.FLOOR && (this.t1 - this.lastOnset) * MS > DETECTOR.REFRACTORY_MS) {
+        && this.peak1 > DETECTOR.FLOOR && (this.t1 - this.lastOnset) * MS > this.refractoryMs) {
       this.lastOnset = this.t1;
       out.push({ time: this.t1, peak: this.peak1 });
     }
