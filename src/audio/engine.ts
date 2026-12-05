@@ -6,7 +6,7 @@ import { TIMING, GUIDE, DYNAMICS, DETECTOR } from '../config/constants';
 import { type Pattern } from '../core/pattern';
 import { barTicks, secPerTick, stepTicks, parseGridKey } from '../core/time';
 import { type Chain, type Iter, describeIteration } from '../core/chain';
-import { Matcher, type Result, type SegPos } from '../core/matcher';
+import { Matcher, type Result, type SegPos, type Expected } from '../core/matcher';
 import { preset as strictnessPreset, windows } from '../core/strictness';
 import { buildReport } from '../core/report';
 import { VoicePool } from './synth';
@@ -70,6 +70,7 @@ export class Engine {
   private dbgHits = 0;
   private dbgDropped = 0;
   private expLog: Array<{ time: number; stepSec: number; level?: number; meta: SegPos }> = [];
+  private expFull: Array<Omit<Expected, 'id'>> = [];
 
   constructor(private pattern: Pattern) {
     const Ctx: typeof AudioContext =
@@ -122,8 +123,10 @@ export class Engine {
     // сравниваем с моментом СЛЫШИМОСТИ ноты (планирование + outputLatency)
     this.dbgExpected += 1;
     const audible = time + this.outputLatency();
+    const full = { time: audible, w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta };
     this.expLog.push({ time: audible, stepSec: ex.stepSec, level: ex.level, meta: ex.meta });
-    this.matcher.addExpected({ time: audible, w, stepSec: ex.stepSec, level: ex.level, dynTol: p.dynTol, meta: ex.meta });
+    this.expFull.push(full);
+    this.matcher.addExpected(full);
   }
 
   // ───────── расписания ─────────
@@ -266,7 +269,7 @@ export class Engine {
   setCheckActive(on: boolean): void { this.checkActive = on; if (!on) this.resetCheck(); }
   setStrictness(i: number): void { this.strictnessIdx = i; }
   setDynCheck(on: boolean): void { this.dynCheck = on; }
-  resetCheck(): void { this.matcher.reset(); this.dynRange.reset(); this.dbgExpected = 0; this.dbgHits = 0; this.dbgDropped = 0; this.expLog = []; }
+  resetCheck(): void { this.matcher.reset(); this.dynRange.reset(); this.dbgExpected = 0; this.dbgHits = 0; this.dbgDropped = 0; this.expLog = []; this.expFull = []; }
   onResult(cb: (r: Result) => void): void { this.resultCb = cb; }
 
   /** Удар игрока: time в шкале ctx, peakDb для динамики (микрофон). */
@@ -290,6 +293,7 @@ export class Engine {
   report(): ReturnType<typeof buildReport> { return buildReport(this.matcher.results()); }
   checkResults(): Result[] { return this.matcher.results(); }
   expectedLog(): Array<{ time: number; stepSec: number; level?: number; meta: SegPos }> { return this.expLog.slice(); }
+  expectedFull(): Array<Omit<Expected, 'id'>> { return this.expFull.slice(); }
   outputLatencySec(): number { return this.outputLatency(); }
   checkDebug(): string {
     let hit = 0, extra = 0, miss = 0;

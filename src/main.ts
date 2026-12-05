@@ -25,6 +25,7 @@ import { createTargetEditor } from './ui/target-editor';
 import { createChainPanel } from './ui/chain-panel';
 import { createCheckPanel, type CheckMode } from './ui/check-panel';
 import { showReportModal } from './ui/report-modal';
+import { showReviewModal, type ReviewOnset } from './ui/review-view';
 import { el } from './ui/dom';
 import {
   saveCurrent, loadCurrent, savePresets, loadPresets,
@@ -206,7 +207,7 @@ const diag = createDiagnostics(diagEl, {
 
 engine.onSegment((meta) => onSegment(meta));
 engine.onDetectorHint((ms) => { if (source instanceof MicSource) source.setRefractory(ms); });
-engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); finishRecording(); maybeReport(); });
+engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); endSession(); });
 engine.onResult((r) => onCheckResult(r));
 
 // ── Первичная отрисовка ──
@@ -235,7 +236,7 @@ function targetPositionTick(): number | null {
 }
 
 function togglePlay(): void {
-  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); finishRecording(); maybeReport(); return; }
+  if (engine.playing) { engine.stop(); stopPlayheads(); chainPanel.setStatus('—'); toolbar.refresh(); endSession(); return; }
   if (canPlayChain()) {
     hadResults = false; editor.clearMarks();
     if (recordArmed && checkMode === 'mic' && source instanceof MicSource) { recOnsets = []; recActive = true; source.startRecording(); }
@@ -365,20 +366,46 @@ async function startCalibration(): Promise<void> {
   }, durMs);
 }
 
-// ── Запись для анализа (временная) ──
-function finishRecording(): void {
-  if (!recActive) return;
+// ── Запись для анализа и пост-сессионный разбор ──
+let lastRec: { samples: Float32Array; startTime: number; sampleRate: number } | null = null;
+
+function finishRecording(): boolean {
+  if (!recActive) return false;
   recActive = false;
-  if (!(source instanceof MicSource)) return;
+  if (!(source instanceof MicSource)) { lastRec = null; return false; }
   const rec = source.stopRecording();
-  if (rec.samples.length === 0) { chainPanel.setStatus('Запись пуста (нет аудио со входа)'); return; }
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  downloadWav(rec.samples, rec.sampleRate, `metr-live-${stamp}.wav`);
-  downloadJson(captureJson(rec.sampleRate, rec.startTime), `metr-live-${stamp}.json`);
-  const secs = (rec.samples.length / rec.sampleRate).toFixed(1);
-  chainPanel.setStatus(`Запись сохранена: ${secs} c аудио + JSON (${engine.checkResults().length} вердиктов)`);
+  if (rec.samples.length === 0) { chainPanel.setStatus('Запись пуста (нет аудио со входа)'); lastRec = null; return false; }
+  lastRec = rec;
+  return true;
 }
-function captureJson(sampleRate: number, audioStartCtxTime: number): unknown {
+
+/** Конец сессии: записанную — в разбор, остальные — в текстовый отчёт. */
+function endSession(): void {
+  const recorded = finishRecording();
+  if (recorded && lastRec && engine.expectedFull().length > 0) openReview();
+  else maybeReport();
+}
+
+function openReview(): void {
+  const rec = lastRec; if (!rec) return;
+  const secs = (rec.samples.length / rec.sampleRate).toFixed(1);
+  chainPanel.setStatus(`Запись готова: ${secs} c · разбор открыт`);
+  showReviewModal({
+    samples: rec.samples, sampleRate: rec.sampleRate, startCtxTime: rec.startTime,
+    expected: engine.expectedFull(),
+    onsets: recOnsets.map((o) => ({ time: o.time, peakDb: o.peakDb })),
+    strictnessName: STRICTNESS.PRESETS[cs.strictnessIdx]?.name ?? '',
+    bpm: chain.tempo?.start ?? pattern.bpm,
+  }, {
+    onReport: () => openReport(),
+    onDownload: (onsets: ReviewOnset[], nudgeSec: number) => {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      downloadWav(rec.samples, rec.sampleRate, `metr-live-${stamp}.wav`);
+      downloadJson(captureJson(rec.sampleRate, rec.startTime, onsets, nudgeSec), `metr-live-${stamp}.json`);
+    },
+  });
+}
+function captureJson(sampleRate: number, audioStartCtxTime: number, editedOnsets?: ReviewOnset[], nudgeSec = 0): unknown {
   return {
     app: 'metr', kind: 'live-capture', version: 1,
     recorded: new Date().toISOString(),
@@ -391,6 +418,7 @@ function captureJson(sampleRate: number, audioStartCtxTime: number): unknown {
     targets: targets.map((t) => ({ id: t.id, name: t.name, meter: t.pattern.meter, notes: t.pattern.notes })),
     expected: engine.expectedLog(),
     onsets: recOnsets,
+    editedOnsets, nudgeSec,
     results: engine.checkResults(),
   };
 }

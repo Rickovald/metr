@@ -114,3 +114,12 @@ input[type="range"] { accent-color: var(--accent); }
 .check-dbg { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; margin: 4px 0 8px; padding: 4px 8px; border-radius: 6px; background: var(--panel-2, rgba(255,255,255,.04)); }
 .db-input { width: 56px; font-size: 13px; padding: 2px 4px; }
 .unit { font-size: 12px; opacity: .7; margin-left: 2px; }
+
+/* Пост-сессионный разбор (ADR-11) */
+.modal-wide { max-width: min(1000px, 94vw); }
+.review-canvas { display: block; width: 100%; background: var(--panel2); border-radius: 8px; margin: 8px 0 6px; touch-action: none; cursor: crosshair; }
+.review-stats { margin: 6px 0 10px; line-height: 1.7; }
+.review-controls { gap: 8px; }
+.review-controls .review-nudge { width: 160px; }
+.review-nudge-val { min-width: 54px; display: inline-block; }
+.review-help { font-size: 12px; margin: 2px 0 8px; }
