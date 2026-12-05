@@ -5,6 +5,7 @@
  */
 import { SOUND, LEVEL, GUIDE } from '../config/constants';
 import { SAMPLE_VOICE, BEEP_VOICES } from '../core/pattern';
+import { decodeClickSample, CLICK_SAMPLE_RATE } from './click-sample';
 
 const DB_DIV = 20;
 const TWO_PI = Math.PI * 2;
@@ -68,10 +69,13 @@ export function normalizePeak(buf: Float32Array, target: number): Float32Array {
 export class VoicePool {
   private pool: Array<Array<AudioBuffer | null>> = [];
   private sample: Array<AudioBuffer | null> | null = null;
+  private click: Array<AudioBuffer | null>;
+  private clickMode = false;
   private guideBuf: AudioBuffer;
 
   constructor(private ctx: BaseAudioContext) {
     this.buildBeeps();
+    this.click = this.makeLevels(decodeClickSample(), CLICK_SAMPLE_RATE);
     this.guideBuf = this.makeBuffer(renderBeep(GUIDE.FREQ, GUIDE.DUR_MS, ctx.sampleRate), 1);
   }
 
@@ -87,16 +91,16 @@ export class VoicePool {
     }
   }
 
-  /** Для базового Float32Array делает буферы уровней 1..5 (индекс = уровень). */
-  private makeLevels(base: Float32Array): Array<AudioBuffer | null> {
+  /** Для базового Float32Array делает буферы уровней 1..5 (индекс = уровень). rate — частота сэмпла. */
+  private makeLevels(base: Float32Array, rate?: number): Array<AudioBuffer | null> {
     const levels: Array<AudioBuffer | null> = [null]; // индекс 0 не используется
-    for (let L = 1; L <= LEVEL.MAX; L++) levels[L] = this.makeBuffer(base, levelGain(L));
+    for (let L = 1; L <= LEVEL.MAX; L++) levels[L] = this.makeBuffer(base, levelGain(L), rate);
     return levels;
   }
 
-  /** Создать моно-буфер из Float32Array с усилением g. */
-  private makeBuffer(base: Float32Array, g: number): AudioBuffer {
-    const buf = this.ctx.createBuffer(1, base.length, this.ctx.sampleRate);
+  /** Создать моно-буфер из Float32Array с усилением g. rate — частота буфера (по умолчанию контекст). */
+  private makeBuffer(base: Float32Array, g: number, rate?: number): AudioBuffer {
+    const buf = this.ctx.createBuffer(1, base.length, rate ?? this.ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < base.length; i++) data[i] = (base[i] ?? 0) * g;
     return buf;
@@ -105,8 +109,13 @@ export class VoicePool {
   buffer(voice: number, level: number): AudioBuffer | null {
     if (level <= LEVEL.MIN) return null;
     if (voice === SAMPLE_VOICE) return this.sample?.[level] ?? null;
+    if (this.clickMode) return this.click[level] ?? null; // GP-клик вместо синтетических бипов
     return this.pool[voice]?.[level] ?? null;
   }
+
+  /** Переключить синтетические бипы на встроенный GP-клик (и обратно). */
+  setClickMode(on: boolean): void { this.clickMode = on; }
+  clickModeOn(): boolean { return this.clickMode; }
 
   hasSample(): boolean { return this.sample !== null; }
 

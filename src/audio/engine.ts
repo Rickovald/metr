@@ -311,6 +311,8 @@ export class Engine {
   async loadSample(data: ArrayBuffer): Promise<void> { await this.pool.loadSample(data); this.refresh(); }
   hasSample(): boolean { return this.pool.hasSample(); }
   clearSample(): void { this.pool.clearSample(); this.refresh(); }
+  setClickSound(on: boolean): void { this.pool.setClickMode(on); this.refresh(); }
+  clickSoundOn(): boolean { return this.pool.clickModeOn(); }
 }
 
 function push(map: Map<number, Hit[]>, tick: number, hit: Hit): void {

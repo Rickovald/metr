@@ -34,7 +34,7 @@ import {
 const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4', 'Сэмпл'];
 const MS = 1000;
 
-interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; guideMode: 'all' | 'countin'; currentTargetId: string; }
+interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; guideMode: 'all' | 'countin'; clickSound: boolean; currentTargetId: string; }
 interface CheckState { strictnessIdx: number; realtime: boolean; dyn: boolean; micDevice: string; micChannel: ChannelSel; micSensDb: number; }
 
 // ── Состояние ──
@@ -42,7 +42,7 @@ let pattern: Pattern = loadInitialPattern();
 let lastLevel: number = LEVEL.DEFAULT;
 let presets: Preset[] = loadPresets();
 
-const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, guideMode: 'all', currentTargetId: '' };
+const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, guideMode: 'all', clickSound: false, currentTargetId: '' };
 if (!uiState.guideMode) uiState.guideMode = 'all';
 let targets: Target[] = loadTargets();
 let chain: Chain = loadChainState();
@@ -75,6 +75,7 @@ let recOnsets: Array<{ time: number; peakDb?: number }> = [];
 const engine = new Engine(pattern);
 engine.setGuide(uiState.guideOn, uiState.guideVol);
 engine.setGuideMode(uiState.guideMode);
+engine.setClickSound(!!uiState.clickSound);
 engine.setStrictness(cs.strictnessIdx);
 engine.setDynCheck(cs.dyn);
 
@@ -117,6 +118,8 @@ const toolbar = createToolbar(tbEl, {
   loadSample() { void doLoadSample(); },
   clearSample() { engine.clearSample(); syncRoll(); toolbar.refresh(); },
   hasSample: () => engine.hasSample(),
+  clickSound: () => engine.clickSoundOn(),
+  setClickSound(on) { uiState.clickSound = on; engine.setClickSound(on); toolbar.refresh(); persistUi(); },
 });
 
 const editor = createTargetEditor(editorBox, {
