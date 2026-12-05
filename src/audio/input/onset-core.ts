@@ -68,6 +68,7 @@ export class OnsetDetector {
   private im: Float32Array;
   private prevMag: Float32Array;
   private curMag: Float32Array;
+  private whEnv: Float32Array;
   private fluxHist: number[] = [];
   private histLen: number;
   private f2 = 0;
@@ -87,6 +88,7 @@ export class OnsetDetector {
     this.bins = this.size >> 1;
     this.prevMag = new Float32Array(this.bins);
     this.curMag = new Float32Array(this.bins);
+    this.whEnv = new Float32Array(this.bins).fill(DETECTOR.WH_FLOOR);
     const framesPerSec = sampleRate / this.hop;
     this.histLen = Math.max(8, Math.round((DETECTOR.THRESH_WINDOW_MS / 1000) * framesPerSec));
   }
@@ -119,9 +121,14 @@ export class OnsetDetector {
       this.im[k] = 0;
     }
     this.fft.transform(this.re, this.im);
+    // Adaptive whitening: каждый бин нормируем на свой недавний пик-конверт (спадает WH_DECAY,
+    // снизу WH_FLOOR). Поток перестаёт зависеть от громкости, атаки в плотном звуке не тонут.
     for (let k = 1; k < this.bins; k++) {
       const rr = this.re[k]!, ii = this.im[k]!;
-      this.curMag[k] = Math.sqrt(rr * rr + ii * ii);
+      const mag = Math.sqrt(rr * rr + ii * ii);
+      const env = Math.max(mag, Math.max(DETECTOR.WH_FLOOR, this.whEnv[k]! * DETECTOR.WH_DECAY));
+      this.whEnv[k] = env;
+      this.curMag[k] = mag / env;
     }
     // SuperFlux: прирост бина относительно МАКСИМУМА соседних бинов прошлого кадра (радиус MU).
     // Гасит сползание спектра (вибрато/утечку клиппинга), оставляя настоящие атаки.
