@@ -18,6 +18,8 @@ export interface ToolbarHost {
   loadSample(): void;
   clearSample(): void;
   hasSample(): boolean;
+  clickSound(): boolean;
+  setClickSound(on: boolean): void;
 }
 
 const PCT = 100;
@@ -50,6 +52,7 @@ export function createToolbar(container: HTMLElement, host: ToolbarHost) {
 
   const durWrap = el('span', { class: 'seg' });
   const typeWrap = el('span', { class: 'seg' });
+  const clickWrap = el('span', { class: 'seg' });
   const stepsLabel = el('span', { class: 'muted steps-label' }, ['— шагов']);
 
   const sampleBtn = el('button', { class: 'btn', onclick: () => host.loadSample() }, ['Файл сэмпла…']);
@@ -70,6 +73,7 @@ export function createToolbar(container: HTMLElement, host: ToolbarHost) {
     el('span', { class: 'tb-group' }, [el('label', {}, ['ТИП']), typeWrap]),
     stepsLabel,
     el('span', { class: 'tb-group' }, [el('label', {}, ['СЭМПЛ']), sampleBtn, sampleClear]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['КЛИК']), clickWrap]),
     el('span', { class: 'tb-group' }, [el('label', {}, ['МАСТЕР']), masterRange]),
   ]);
   const row3 = el('div', { class: 'tb-row' }, [
@@ -126,6 +130,10 @@ export function createToolbar(container: HTMLElement, host: ToolbarHost) {
     masterRange.value = String(Math.round(p.master * PCT));
     sampleBtn.textContent = host.hasSample() ? '✓ сэмпл загружен' : 'Файл сэмпла…';
     sampleClear.style.display = host.hasSample() ? '' : 'none';
+    clear(clickWrap);
+    const clickOn = host.clickSound();
+    clickWrap.append(segButton('Бип', !clickOn, () => host.setClickSound(false)));
+    clickWrap.append(segButton('Клик', clickOn, () => host.setClickSound(true)));
   }
 
   return { refresh };

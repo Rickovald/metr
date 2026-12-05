@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { levelGain, renderBeep, monoMix, trimTo, normalizePeak } from './synth';
+import { decodeClickSample, CLICK_SAMPLE_RATE } from './click-sample';
 import { SOUND } from '../config/constants';
 
 describe('levelGain', () => {
@@ -52,5 +53,21 @@ describe('обработка сэмпла', () => {
     let peak = 0;
     for (const x of n) peak = Math.max(peak, Math.abs(x));
     expect(peak).toBeCloseTo(0.98, 6);
+  });
+});
+
+
+describe('GP-клик (встроенный семпл)', () => {
+  it('декодируется в вменяемый моно-сигнал', () => {
+    const s = decodeClickSample();
+    expect(s).toBeInstanceOf(Float32Array);
+    const ms = (s.length / CLICK_SAMPLE_RATE) * 1000;
+    expect(ms).toBeGreaterThan(40);
+    expect(ms).toBeLessThan(200);
+    let peak = 0, nan = false;
+    for (const x of s) { if (Number.isNaN(x)) nan = true; peak = Math.max(peak, Math.abs(x)); }
+    expect(nan).toBe(false);
+    expect(peak).toBeGreaterThan(0.2);
+    expect(peak).toBeLessThanOrEqual(1.0001);
   });
 });
