@@ -407,6 +407,9 @@ function openReview(): void {
     onsets: recOnsets.map((o) => ({ time: o.time, peakDb: o.peakDb })),
     strictnessName: STRICTNESS.PRESETS[cs.strictnessIdx]?.name ?? '',
     bpm: chain.tempo?.start ?? pattern.bpm,
+    beatsPerBar: pattern.meter.num,
+    gridDiv: Number(pattern.grid.duration.split('/')[1]) || 8,
+    gridTup: pattern.grid.triplet ? 3 : 1,
   }, {
     onReport: () => openReport(),
     onDownload: (onsets: ReviewOnset[], nudgeSec: number) => {
