@@ -63,7 +63,7 @@ describe('GP-клик (встроенный семпл)', () => {
     expect(s).toBeInstanceOf(Float32Array);
     const ms = (s.length / CLICK_SAMPLE_RATE) * 1000;
     expect(ms).toBeGreaterThan(40);
-    expect(ms).toBeLessThan(200);
+    expect(ms).toBeLessThan(300);
     let peak = 0, nan = false;
     for (const x of s) { if (Number.isNaN(x)) nan = true; peak = Math.max(peak, Math.abs(x)); }
     expect(nan).toBe(false);

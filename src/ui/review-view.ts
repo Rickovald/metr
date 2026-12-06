@@ -71,11 +71,15 @@ export function showReviewModal(data: ReviewData, opts: ReviewOpts): void {
   // ── Темп/сетка ──
   const beatSec = 60 / Math.max(1, data.bpm);
   const beatsPerBar = Math.max(1, data.beatsPerBar ?? 4);
-  // якорь сетки — первый сильный долевой момент (noteTick=0), иначе первая нота
+  // Такт 1 — первый такт после всех отсчётов (обычного и гайдового). Самая ранняя
+  // ожидаемая нота уже после count-in; отматываем к началу её такта по PPQ.
+  const PPQ = 24;
   let anchorRel = 0;
-  const down = data.expected.find((e) => e.meta.noteTick === 0) ?? data.expected[0];
-  if (down) anchorRel = down.time - data.startCtxTime;
-  anchorRel -= Math.ceil(anchorRel / (beatSec * beatsPerBar)) * (beatSec * beatsPerBar); // к первому такту ≤ 0
+  if (data.expected.length) {
+    const first = data.expected.reduce((a, b) => (b.time < a.time ? b : a), data.expected[0]!);
+    const offBeats = first.meta.barInSeg * beatsPerBar + first.meta.noteTick / PPQ;
+    anchorRel = (first.time - data.startCtxTime) - offBeats * beatSec;
+  }
 
   // ── Состояние ──
   const onsets: ReviewOnset[] = data.onsets.map((o) => ({ ...o }));
@@ -120,6 +124,7 @@ export function showReviewModal(data: ReviewData, opts: ReviewOpts): void {
     ctx.clearRect(0, 0, canvasW, H);
     drawGrid(ctx);
     drawWave(ctx);
+    drawCountIn(ctx);
     drawExpected(ctx);
     drawOnsets(ctx);
     drawRuler(ctx);
@@ -142,16 +147,24 @@ export function showReviewModal(data: ReviewData, opts: ReviewOpts): void {
   }
 
   function drawGrid(ctx: CanvasRenderingContext2D): void {
+    const a = anchorRel - 1e-4; // сетка только с первого такта (слева — отсчёт)
     if (gridDiv > 0) {
       const subStep = beatSec * 4 / gridDiv; // дробление
-      if (subStep * pps >= MIN_LINE_PX && gridDiv > 4) eachLine(subStep, (rel) => vline(ctx, rel, COL.sub, 1, false));
+      if (subStep * pps >= MIN_LINE_PX && gridDiv > 4) eachLine(subStep, (rel) => { if (rel >= a) vline(ctx, rel, COL.sub, 1, false); });
       if (gridTup > 1) {
         const tupStep = beatSec / gridTup;
-        if (tupStep * pps >= MIN_LINE_PX) eachLine(tupStep, (rel) => vline(ctx, rel, COL.tup, 1, true));
+        if (tupStep * pps >= MIN_LINE_PX) eachLine(tupStep, (rel) => { if (rel >= a) vline(ctx, rel, COL.tup, 1, true); });
       }
-      if (beatSec * pps >= MIN_LINE_PX) eachLine(beatSec, (rel) => vline(ctx, rel, COL.beat, 1, false));
+      if (beatSec * pps >= MIN_LINE_PX) eachLine(beatSec, (rel) => { if (rel >= a) vline(ctx, rel, COL.beat, 1, false); });
     }
-    eachLine(beatSec * beatsPerBar, (rel) => vline(ctx, rel, COL.bar, 1.5, false));
+    eachLine(beatSec * beatsPerBar, (rel, k) => { if (rel >= a) vline(ctx, rel, COL.bar, k === 0 ? 2 : 1.5, false); });
+  }
+
+  function drawCountIn(ctx: CanvasRenderingContext2D): void {
+    const x1 = relToX(Math.max(0, anchorRel));
+    if (x1 <= 2) return; // такт 1 у левого края — отсчёта не видно
+    ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fillRect(0, RULER_H, Math.min(canvasW, x1), H - RULER_H);
+    if (x1 >= 44) { ctx.fillStyle = COL.ruler; ctx.font = '9px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('отсчёт', Math.min(x1 / 2, x1 - 4), RULER_H + 11); }
   }
 
   function envAt(relNoNudge: number, relNext: number): number {
@@ -216,7 +229,7 @@ export function showReviewModal(data: ReviewData, opts: ReviewOpts): void {
     ctx.fillStyle = COL.ruler; ctx.font = '10px system-ui'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     const barStep = beatSec * beatsPerBar;
     if (barStep * pps >= 36) {
-      eachLine(barStep, (rel, k) => { ctx.fillText(`${k + 1}`, relToX(rel) + 3, RULER_H / 2); });
+      eachLine(barStep, (rel, k) => { if (rel >= anchorRel - 1e-4 && k >= 0) ctx.fillText(`${k + 1}`, relToX(rel) + 3, RULER_H / 2); });
     } else {
       const step = niceStep(viewSec() / 8);
       const first = Math.ceil(scroll / step) * step;
