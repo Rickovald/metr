@@ -5,7 +5,7 @@
  */
 import { SOUND, LEVEL, GUIDE } from '../config/constants';
 import { SAMPLE_VOICE, BEEP_VOICES } from '../core/pattern';
-import { decodeClickSample, CLICK_SAMPLE_RATE } from './click-sample';
+import { decodeClickLayers, CLICK_SAMPLE_RATE } from './click-sample';
 
 const DB_DIV = 20;
 const TWO_PI = Math.PI * 2;
@@ -75,7 +75,7 @@ export class VoicePool {
 
   constructor(private ctx: BaseAudioContext) {
     this.buildBeeps();
-    this.click = this.makeLevels(decodeClickSample(), CLICK_SAMPLE_RATE);
+    this.click = this.makeClickLevels(decodeClickLayers(), CLICK_SAMPLE_RATE);
     this.guideBuf = this.makeBuffer(renderBeep(GUIDE.FREQ, GUIDE.DUR_MS, ctx.sampleRate), 1);
   }
 
@@ -95,6 +95,17 @@ export class VoicePool {
   private makeLevels(base: Float32Array, rate?: number): Array<AudioBuffer | null> {
     const levels: Array<AudioBuffer | null> = [null]; // индекс 0 не используется
     for (let L = 1; L <= LEVEL.MAX; L++) levels[L] = this.makeBuffer(base, levelGain(L), rate);
+    return levels;
+  }
+
+  /** Клик с велосити-слоями: уровень L (1..MAX) берёт свой слой (L-1), громкость — levelGain. */
+  private makeClickLevels(layers: Float32Array[], rate: number): Array<AudioBuffer | null> {
+    const levels: Array<AudioBuffer | null> = [null];
+    const last = layers[layers.length - 1];
+    for (let L = 1; L <= LEVEL.MAX; L++) {
+      const base = layers[L - 1] ?? last;
+      levels[L] = base ? this.makeBuffer(base, levelGain(L), rate) : null;
+    }
     return levels;
   }
 
