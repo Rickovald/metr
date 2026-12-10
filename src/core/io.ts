@@ -121,19 +121,21 @@ export function makePreset(name: string, p: Pattern): Preset {
 
 // ═══════════════════════ Цели (target) ═══════════════════════
 import type { Chain, Segment, TempoPlan, CountIn } from './chain';
+import { parseTagIds } from './tags';
 import { CHAIN } from '../config/constants';
 
 export const TARGET_VERSION = 1;
 export const CHAIN_VERSION = 1;
 
 /** Цель = паттерн одной дорожки (voice 0), уровень 0 = «любая динамика». */
-export interface Target { id: string; name: string; pattern: Pattern; }
+export interface Target { id: string; name: string; pattern: Pattern; tags: string[]; }
 
 export interface TargetFile {
   app: typeof APP; kind: 'target'; version: number;
   id: string; name: string;
   meter: Meter; grid: { duration: string; triplet: boolean };
   notes: Array<{ tick: number; level: number; grid: string }>;
+  tags?: string[];
 }
 
 export function serializeTarget(t: Target): TargetFile {
@@ -142,6 +144,7 @@ export function serializeTarget(t: Target): TargetFile {
     app: APP, kind: 'target', version: TARGET_VERSION, id: t.id, name: t.name,
     meter: { ...p.meter }, grid: { duration: p.grid.duration, triplet: p.grid.triplet },
     notes: p.notes.map((n) => ({ tick: n.tick, level: n.level, grid: n.grid })),
+    tags: [...t.tags],
   };
 }
 
@@ -164,7 +167,7 @@ export function parseTarget(raw: unknown): TargetResult {
   }
   if (errors.length || !meter || !grid) return { ok: false, errors };
   const pattern: Pattern = { meter, grid, bpm: TIMING.BPM_DEFAULT, master: 1, notes };
-  return { ok: true, target: { id, name, pattern } };
+  return { ok: true, target: { id, name, pattern, tags: parseTagIds(raw.tags) } };
 }
 
 function validateTargetNote(n: unknown, i: number, bar: number, out: Note[], errors: string[]): void {
@@ -189,6 +192,7 @@ export interface ChainFile {
   segments: Segment[]; laps: number; countIn: CountIn; segCountIn: CountIn; tempo: TempoPlan | null;
   click?: ClickFile; // опционально, самодостаточный бандл
   targets?: TargetFile[]; // цели, на которые ссылается цепочка
+  tags?: string[];
 }
 
 export function serializeChain(c: Chain): Omit<ChainFile, 'click' | 'targets'> {
@@ -196,6 +200,7 @@ export function serializeChain(c: Chain): Omit<ChainFile, 'click' | 'targets'> {
     app: APP, kind: 'chain', version: CHAIN_VERSION, id: c.id, name: c.name,
     segments: c.segments.map((s) => ({ ...s })), laps: c.laps,
     countIn: { ...c.countIn }, segCountIn: { ...c.segCountIn }, tempo: c.tempo ? { ...c.tempo } : null,
+    tags: [...c.tags],
   };
 }
 
@@ -241,7 +246,7 @@ export function parseChain(raw: unknown): ChainResult {
     if (r.ok) click = r.pattern; else errors.push(`click: ${r.errors.join('; ')}`);
   }
   if (errors.length) return { ok: false, errors };
-  return { ok: true, chain: { id, name, segments, laps, countIn, segCountIn, tempo }, targets, click };
+  return { ok: true, chain: { id, name, segments, laps, countIn, segCountIn, tempo, tags: parseTagIds(raw.tags) }, targets, click };
 }
 
 function parseSegments(v: unknown, errors: string[]): Segment[] {

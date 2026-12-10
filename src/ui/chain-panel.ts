@@ -2,6 +2,8 @@
 import { el, clear } from './dom';
 import { CHAIN, TIMING } from '../config/constants';
 import type { Chain, TempoPlan } from '../core/chain';
+import { createTagBar } from './tag-ui';
+import type { TagDef } from '../core/tags';
 
 export interface ChainHost {
   chain(): Chain;
@@ -24,6 +26,13 @@ export interface ChainHost {
   deleteChain(id: string): void;
   exportChain(): void;
   importChain(): void;
+  allTags(): TagDef[];
+  chainTags(): string[];
+  toggleChainTag(id: string): void;
+  createChainTag(color: string, label: string): void;
+  deleteTag(id: string): void;
+  chainFilter(): string | null;
+  setChainFilter(id: string | null): void;
 }
 
 export function createChainPanel(container: HTMLElement, host: ChainHost) {
@@ -71,7 +80,13 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
 
   const status = el('div', { class: 'chain-status muted' }, ['—']);
 
-  container.append(head, segList, el('div', { class: 'tb-row' }, [addBtn]), settings, tempoRow, status);
+  const tagBar = createTagBar({
+    allTags: () => host.allTags(), itemTags: () => host.chainTags(), toggleTag: (id) => host.toggleChainTag(id),
+    createTag: (c, l) => host.createChainTag(c, l), deleteTag: (id) => host.deleteTag(id),
+    filter: () => host.chainFilter(), setFilter: (id) => host.setChainFilter(id),
+  });
+
+  container.append(head, tagBar.element, segList, el('div', { class: 'tb-row' }, [addBtn]), settings, tempoRow, status);
 
   function numCell(min: number, max: number, on: () => void): HTMLInputElement {
     return el('input', { type: 'number', class: 'meter-num', min, max, onchange: on }) as HTMLInputElement;
@@ -106,6 +121,7 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
 
   function refresh(): void {
     const c = host.chain();
+    tagBar.refresh();
     if (document.activeElement !== nameInput) nameInput.value = c.name;
     clear(selector);
     for (const x of host.chainList()) {

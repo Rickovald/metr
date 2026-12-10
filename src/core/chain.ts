@@ -27,6 +27,7 @@ export interface Chain {
   countIn: CountIn; // отсчёт перед первым кругом (только клик)
   segCountIn: CountIn; // отсчёт перед каждым сегментом (с превью цели сегмента)
   tempo: TempoPlan | null; // null = постоянный темп (= текущий BPM клика)
+  tags: string[]; // id тегов (а-ля Guitar Rig), для поиска/фильтра
 }
 
 /** BPM круга lap (0-based). Без плана — постоянный baseBpm. */
@@ -98,6 +99,6 @@ export function describeIteration(chain: Chain, baseBpm: number, index: number):
 export function defaultChain(id: string): Chain {
   return {
     id, name: 'Новая цепочка', segments: [],
-    laps: 0, countIn: { on: false, bars: 1 }, segCountIn: { on: false, bars: 1 }, tempo: null,
+    laps: 0, countIn: { on: false, bars: 1 }, segCountIn: { on: false, bars: 1 }, tempo: null, tags: [],
   };
 }

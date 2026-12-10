@@ -11,6 +11,7 @@ import {
   type Target, type ChainFile,
 } from './core/io';
 import { type Chain, type TempoPlan, defaultChain } from './core/chain';
+import { parseTagDefs, makeTagId, type TagDef } from './core/tags';
 import { computeOffset } from './core/calibration';
 import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
@@ -47,6 +48,9 @@ const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false
 if (!uiState.guideMode) uiState.guideMode = 'all';
 let targets: Target[] = loadTargets();
 let chains: Chain[] = loadChainsAndMigrate();
+let tagDefs: TagDef[] = parseTagDefs(loadJson<unknown>('metr.tagdefs'));
+let targetFilterId: string | null = null;
+let chainFilterId: string | null = null;
 let targetLevel: number = CHAIN.TARGET_LEVEL_DEFAULT;
 if (!targets.length) targets = [makeTarget('Цель 1')];
 if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
@@ -127,7 +131,7 @@ const toolbar = createToolbar(tbEl, {
 
 const editor = createTargetEditor(editorBox, {
   currentTarget: curTarget,
-  targetList: () => targets,
+  targetList: () => filteredTargets(),
   selectTarget(id) { uiState.currentTargetId = id; persistUi(); editor.refresh(); },
   newTarget() { const t = makeTarget(`Цель ${targets.length + 1}`); targets.push(t); uiState.currentTargetId = t.id; persistTargets(); persistUi(); editor.refresh(); chainPanel.refresh(); },
   renameTarget(name) { curTarget().name = name; persistTargets(); editor.refresh(); chainPanel.refresh(); },
@@ -147,6 +151,13 @@ const editor = createTargetEditor(editorBox, {
   setGuideMode(m) { uiState.guideMode = m; engine.setGuideMode(m); persistUi(); editor.refresh(); },
   previewTarget: () => togglePreview(),
   isPreviewing: () => previewing,
+  allTags: () => tagDefs,
+  targetTags: () => curTarget().tags,
+  toggleTargetTag(id) { toggleTag(curTarget().tags, id); persistTargets(); editor.refresh(); },
+  createTargetTag(color, label) { const d = makeTag(color, label); curTarget().tags.push(d.id); persistTagDefs(); persistTargets(); editor.refresh(); chainPanel.refresh(); },
+  deleteTag(id) { deleteTagDef(id); },
+  targetFilter: () => targetFilterId,
+  setTargetFilter(id) { targetFilterId = id; const list = filteredTargets(); if (!list.some((t) => t.id === uiState.currentTargetId) && list[0]) uiState.currentTargetId = list[0].id; persistUi(); editor.refresh(); },
 });
 
 const chainPanel = createChainPanel(chainBox, {
@@ -162,7 +173,7 @@ const chainPanel = createChainPanel(chainBox, {
   setSegCountIn(on, bars) { curChain().segCountIn = { on, bars }; persistChains(); },
   setTempo(plan: TempoPlan | null) { curChain().tempo = plan; persistChains(); },
   renameChain(name) { curChain().name = name; persistChains(); chainPanel.refresh(); },
-  chainList: () => chains.map((c) => ({ id: c.id, name: c.name })),
+  chainList: () => filteredChains().map((c) => ({ id: c.id, name: c.name })),
   currentChainId: () => curChain().id,
   selectChain(id) { uiState.currentChainId = id; persistUi(); chainPanel.refresh(); },
   newChain() { const c = defaultChain(uid('c')); chains.push(c); uiState.currentChainId = c.id; persistChains(); persistUi(); chainPanel.refresh(); },
@@ -170,6 +181,13 @@ const chainPanel = createChainPanel(chainBox, {
   deleteChain(id) { chains = chains.filter((c) => c.id !== id); if (!chains.length) chains = [defaultChain(uid('c'))]; if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id; persistChains(); persistUi(); chainPanel.refresh(); },
   exportChain() { downloadJson(bundle(curChain()), `${slug(curChain().name)}.chain.json`); },
   importChain() { void doImportMany(); },
+  allTags: () => tagDefs,
+  chainTags: () => curChain().tags,
+  toggleChainTag(id) { toggleTag(curChain().tags, id); persistChains(); chainPanel.refresh(); },
+  createChainTag(color, label) { const d = makeTag(color, label); curChain().tags.push(d.id); persistTagDefs(); persistChains(); chainPanel.refresh(); editor.refresh(); },
+  deleteTag(id) { deleteTagDef(id); },
+  chainFilter: () => chainFilterId,
+  setChainFilter(id) { chainFilterId = id; const list = filteredChains(); if (!list.some((c) => c.id === uiState.currentChainId) && list[0]) uiState.currentChainId = list[0].id; persistUi(); chainPanel.refresh(); },
 });
 
 const checkPanel = createCheckPanel(checkBox, {
@@ -452,7 +470,7 @@ function curTarget(): Target { return byId(uiState.currentTargetId) ?? targets[0
 function byId(id: string): Target | undefined { return targets.find((t) => t.id === id); }
 function targetName(id: string): string { return byId(id)?.name ?? '?'; }
 function targetsMap(): Map<string, Pattern> { return new Map(targets.map((t) => [t.id, t.pattern])); }
-function makeTarget(name: string): Target { return { id: uid('t'), name, pattern: { meter: { ...pattern.meter }, grid: { ...pattern.grid }, bpm: pattern.bpm, master: 1, notes: [] } }; }
+function makeTarget(name: string): Target { return { id: uid('t'), name, pattern: { meter: { ...pattern.meter }, grid: { ...pattern.grid }, bpm: pattern.bpm, master: 1, notes: [] }, tags: [] }; }
 function deleteTarget(id: string): void {
   targets = targets.filter((t) => t.id !== id);
   if (!targets.length) targets = [makeTarget('Цель 1')];
@@ -462,21 +480,9 @@ function deleteTarget(id: string): void {
 }
 
 // ── Цепочка/библиотека ──
-function cloneChain(c: Chain): Chain { return { id: c.id, name: c.name, segments: c.segments.map((s) => ({ ...s })), laps: c.laps, countIn: { ...c.countIn }, segCountIn: { ...c.segCountIn }, tempo: c.tempo ? { ...c.tempo } : null }; }
+function cloneChain(c: Chain): Chain { return { id: c.id, name: c.name, segments: c.segments.map((s) => ({ ...s })), laps: c.laps, countIn: { ...c.countIn }, segCountIn: { ...c.segCountIn }, tempo: c.tempo ? { ...c.tempo } : null, tags: [...c.tags] }; }
 function curChain(): Chain { return chains.find((c) => c.id === uiState.currentChainId) ?? chains[0]!; }
 function bundle(c: Chain): ChainFile { return makeChainBundle(c, new Map(targets.map((t) => [t.id, t])), pattern); }
-function applyChainFile(file: ChainFile): void {
-  const res = parseChain(file);
-  if (!res.ok) { alert('Цепочка повреждена:\n' + res.errors.join('\n')); return; }
-  for (const t of res.targets) if (!byId(t.id)) targets.push(t);
-  let c = res.chain;
-  if (chains.some((x) => x.id === c.id)) { c = cloneChain(c); c.id = uid('c'); }
-  chains.push(c); uiState.currentChainId = c.id;
-  if (res.click) applyClickFile(serializeClick(res.click));
-  const first = c.segments[0]?.target;
-  if (first && byId(first)) uiState.currentTargetId = first;
-  persistTargets(); persistChains(); persistUi(); editor.refresh(); chainPanel.refresh();
-}
 
 // ── Импорт ──
 async function doLoadSample(): Promise<void> { try { const buf = await pickAudioFile(); await engine.loadSample(buf); syncRoll(); toolbar.refresh(); } catch (e) { console.warn('Сэмпл не загружен:', e); } }
@@ -531,6 +537,19 @@ function autosave(): void { saveCurrent(serializeClick(pattern)); }
 function persistTargets(): void { saveJson('metr.targets', targets.map(serializeTarget)); }
 function persistChains(): void { saveJson('metr.chains', chains.map(serializeChain)); }
 function persistUi(): void { saveJson('metr.ui', uiState); }
+function persistTagDefs(): void { saveJson('metr.tagdefs', tagDefs); }
+function filteredTargets(): Target[] { const f = targetFilterId; return f ? targets.filter((t) => t.tags.includes(f)) : targets; }
+function filteredChains(): Chain[] { const f = chainFilterId; return f ? chains.filter((c) => c.tags.includes(f)) : chains; }
+function toggleTag(arr: string[], id: string): void { const i = arr.indexOf(id); if (i < 0) arr.push(id); else arr.splice(i, 1); }
+function makeTag(color: string, label: string): TagDef { const d: TagDef = label ? { id: makeTagId(), color, label } : { id: makeTagId(), color }; tagDefs.push(d); return d; }
+function deleteTagDef(id: string): void {
+  tagDefs = tagDefs.filter((t) => t.id !== id);
+  for (const t of targets) t.tags = t.tags.filter((x) => x !== id);
+  for (const c of chains) c.tags = c.tags.filter((x) => x !== id);
+  if (targetFilterId === id) targetFilterId = null;
+  if (chainFilterId === id) chainFilterId = null;
+  persistTagDefs(); persistTargets(); persistChains(); editor.refresh(); chainPanel.refresh();
+}
 function persistCheck(): void { saveJson('metr.check', cs); }
 function persistCalib(): void { saveJson('metr.calib', calibOffsets); }
 

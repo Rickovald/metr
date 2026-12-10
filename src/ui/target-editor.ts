@@ -6,6 +6,8 @@ import type { Target } from '../core/io';
 import type { Denominator } from '../core/time';
 import { createRoll } from './roll';
 import { createGridControls } from './grid-controls';
+import { createTagBar } from './tag-ui';
+import type { TagDef } from '../core/tags';
 
 const PCT = 100;
 
@@ -31,6 +33,13 @@ export interface TargetEditorHost {
   setGuideMode(m: 'all' | 'countin'): void;
   previewTarget(): void;
   isPreviewing(): boolean;
+  allTags(): TagDef[];
+  targetTags(): string[];
+  toggleTargetTag(id: string): void;
+  createTargetTag(color: string, label: string): void;
+  deleteTag(id: string): void;
+  targetFilter(): string | null;
+  setTargetFilter(id: string | null): void;
 }
 
 export function createTargetEditor(container: HTMLElement, host: TargetEditorHost) {
@@ -58,8 +67,13 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
     setGrid: host.setTargetGrid,
   });
 
+  const tagBar = createTagBar({
+    allTags: () => host.allTags(), itemTags: () => host.targetTags(), toggleTag: (id) => host.toggleTargetTag(id),
+    createTag: (c, l) => host.createTargetTag(c, l), deleteTag: (id) => host.deleteTag(id),
+    filter: () => host.targetFilter(), setFilter: (id) => host.setTargetFilter(id),
+  });
   const rollHost = el('div', { class: 'roll-host' });
-  container.append(head, gc.element, rollHost);
+  container.append(head, tagBar.element, gc.element, rollHost);
 
   const roll = createRoll(rollHost, {
     onEdit: host.onTargetEdit,
@@ -87,6 +101,7 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
       el('button', { class: gm === 'all' ? 'seg-btn active' : 'seg-btn', onclick: () => host.setGuideMode('all') }, ['всегда']),
     );
     previewBtn.textContent = host.isPreviewing() ? '■ Стоп' : '▶ Прослушать';
+    tagBar.refresh();
     gc.refresh();
     roll.update({ pattern: t.pattern, voices: 1, labels: ['Удар'] });
   }

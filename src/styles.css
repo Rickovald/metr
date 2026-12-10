@@ -124,3 +124,31 @@ input[type="range"] { accent-color: var(--accent); }
 .review-controls .review-nudge { width: 160px; }
 .review-nudge-val { min-width: 54px; display: inline-block; }
 .review-help { font-size: 12px; margin: 2px 0 8px; }
+
+/* Теги (ADR-11 UX, Guitar-Rig стиль) */
+.tag-bar { gap: 8px; align-items: center; flex-wrap: wrap; }
+.tag-filter { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.tag-item { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.tag-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+.tag-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 12px; cursor: pointer; }
+.tag-chip:hover { border-color: #3a4656; }
+.tag-chip.active { border-color: var(--accent2); background: #1d2a3f; }
+.tag-lbl { font-size: 11px; }
+.tag-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); font-size: 12px; cursor: pointer; }
+.tag-pill:hover { border-color: var(--bad); }
+.tag-pill-x { color: var(--muted); }
+.tag-addwrap { position: relative; display: inline-block; }
+.tag-add { padding: 4px 8px; }
+.tag-menu { position: absolute; top: 110%; left: 0; z-index: 40; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.tag-menu-row { display: flex; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.tag-menu-row:hover { background: var(--panel2); }
+.tag-menu-row.on { background: #1d2a3f; }
+.tag-menu-lbl { flex: 1 1 auto; }
+.tag-check { width: 14px; color: #4fd07f; }
+.tag-del { padding: 1px 7px; }
+.tag-menu-sep { margin: 6px 2px 4px; font-size: 11px; }
+.tag-menu-new { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tag-swatches { display: inline-flex; gap: 3px; }
+.tag-sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.tag-sw.sel { border-color: var(--text); }
+.tag-label-input { width: 150px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 7px; font: inherit; }
