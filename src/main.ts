@@ -35,7 +35,7 @@ import {
 const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4', 'Сэмпл'];
 const MS = 1000;
 
-interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; guideMode: 'all' | 'countin'; clickSound: boolean; currentTargetId: string; }
+interface UiState { targetsEnabled: boolean; guideOn: boolean; guideVol: number; guideMode: 'all' | 'countin'; clickSound: boolean; currentTargetId: string; currentChainId: string; }
 interface CheckState { strictnessIdx: number; realtime: boolean; dyn: boolean; micDevice: string; micChannel: ChannelSel; micSensDb: number; }
 
 // ── Состояние ──
@@ -43,14 +43,15 @@ let pattern: Pattern = loadInitialPattern();
 let lastLevel: number = LEVEL.DEFAULT;
 let presets: Preset[] = loadPresets();
 
-const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, guideMode: 'all', clickSound: false, currentTargetId: '' };
+const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, guideMode: 'all', clickSound: false, currentTargetId: '', currentChainId: '' };
 if (!uiState.guideMode) uiState.guideMode = 'all';
 let targets: Target[] = loadTargets();
-let chain: Chain = loadChainState();
-let chainLib: ChainFile[] = loadJson<ChainFile[]>('metr.chainlib') ?? [];
+let chains: Chain[] = loadChainsAndMigrate();
 let targetLevel: number = CHAIN.TARGET_LEVEL_DEFAULT;
 if (!targets.length) targets = [makeTarget('Цель 1')];
 if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
+if (!chains.length) chains = [defaultChain(uid('c'))];
+if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id;
 
 // проверка
 const DB_PER_DECADE = 20;
@@ -149,23 +150,25 @@ const editor = createTargetEditor(editorBox, {
 });
 
 const chainPanel = createChainPanel(chainBox, {
-  chain: () => chain,
+  chain: () => curChain(),
   targetList: () => targets.map((t) => ({ id: t.id, name: t.name })),
-  addSegment() { chain.segments.push({ target: curTarget().id, bars: CHAIN.SEG_BARS_DEFAULT }); persistChain(); chainPanel.refresh(); },
-  removeSegment(i) { chain.segments.splice(i, 1); persistChain(); chainPanel.refresh(); },
-  moveSegment(i, dir) { const j = i + dir; if (j < 0 || j >= chain.segments.length) return; const a = chain.segments; [a[i], a[j]] = [a[j]!, a[i]!]; persistChain(); chainPanel.refresh(); },
-  setSegmentTarget(i, t) { const s = chain.segments[i]; if (s) s.target = t; persistChain(); chainPanel.refresh(); },
-  setSegmentBars(i, bars) { const s = chain.segments[i]; if (s) s.bars = bars; persistChain(); chainPanel.refresh(); },
-  setLaps(n) { chain.laps = n; persistChain(); },
-  setCountIn(on, bars) { chain.countIn = { on, bars }; persistChain(); },
-  setSegCountIn(on, bars) { chain.segCountIn = { on, bars }; persistChain(); },
-  setTempo(plan: TempoPlan | null) { chain.tempo = plan; persistChain(); },
-  renameChain(name) { chain.name = name; persistChain(); },
-  chainList: () => chainLib.map((c) => ({ id: c.id, name: c.name })),
-  saveChain() { saveChainToLib(); },
-  loadChain(id) { loadChainFromLib(id); },
-  deleteChain(id) { chainLib = chainLib.filter((c) => c.id !== id); persistChainLib(); chainPanel.refresh(); },
-  exportChain() { downloadJson(bundle(), `${slug(chain.name)}.chain.json`); },
+  addSegment() { curChain().segments.push({ target: curTarget().id, bars: CHAIN.SEG_BARS_DEFAULT }); persistChains(); chainPanel.refresh(); },
+  removeSegment(i) { curChain().segments.splice(i, 1); persistChains(); chainPanel.refresh(); },
+  moveSegment(i, dir) { const a = curChain().segments; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j]!, a[i]!]; persistChains(); chainPanel.refresh(); },
+  setSegmentTarget(i, t) { const s = curChain().segments[i]; if (s) s.target = t; persistChains(); chainPanel.refresh(); },
+  setSegmentBars(i, bars) { const s = curChain().segments[i]; if (s) s.bars = bars; persistChains(); chainPanel.refresh(); },
+  setLaps(n) { curChain().laps = n; persistChains(); },
+  setCountIn(on, bars) { curChain().countIn = { on, bars }; persistChains(); },
+  setSegCountIn(on, bars) { curChain().segCountIn = { on, bars }; persistChains(); },
+  setTempo(plan: TempoPlan | null) { curChain().tempo = plan; persistChains(); },
+  renameChain(name) { curChain().name = name; persistChains(); chainPanel.refresh(); },
+  chainList: () => chains.map((c) => ({ id: c.id, name: c.name })),
+  currentChainId: () => curChain().id,
+  selectChain(id) { uiState.currentChainId = id; persistUi(); chainPanel.refresh(); },
+  newChain() { const c = defaultChain(uid('c')); chains.push(c); uiState.currentChainId = c.id; persistChains(); persistUi(); chainPanel.refresh(); },
+  duplicateChain() { const c = cloneChain(curChain()); c.id = uid('c'); c.name = curChain().name + ' (копия)'; chains.push(c); uiState.currentChainId = c.id; persistChains(); persistUi(); chainPanel.refresh(); },
+  deleteChain(id) { chains = chains.filter((c) => c.id !== id); if (!chains.length) chains = [defaultChain(uid('c'))]; if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id; persistChains(); persistUi(); chainPanel.refresh(); },
+  exportChain() { downloadJson(bundle(curChain()), `${slug(curChain().name)}.chain.json`); },
   importChain() { void doImportChain(); },
 });
 
@@ -244,12 +247,12 @@ function togglePlay(): void {
   if (canPlayChain()) {
     hadResults = false; editor.clearMarks();
     if (recordArmed && checkMode === 'mic' && source instanceof MicSource) { recOnsets = []; recActive = true; source.startRecording(); }
-    void engine.playChain(chain, targetsMap()).then(() => { roll.startPlayhead(); editor.startPlayhead(); startStatus(); toolbar.refresh(); });
+    void engine.playChain(curChain(), targetsMap()).then(() => { roll.startPlayhead(); editor.startPlayhead(); startStatus(); toolbar.refresh(); });
   } else {
     void engine.play().then(() => { roll.startPlayhead(); toolbar.refresh(); });
   }
 }
-function canPlayChain(): boolean { return uiState.targetsEnabled && chain.segments.length > 0 && chain.segments.every((s) => !!byId(s.target)); }
+function canPlayChain(): boolean { const c = curChain(); return uiState.targetsEnabled && c.segments.length > 0 && c.segments.every((s) => !!byId(s.target)); }
 
 function togglePreview(): void {
   if (previewing) { previewing = false; engine.stop(); stopPlayheads(); editor.refresh(); toolbar.refresh(); return; }
@@ -269,10 +272,10 @@ function statusTick(): void {
   if (cp) {
     const it = cp.meta.iter;
     if (it.phase === 'countin') chainPanel.setStatus(`Отсчёт… ${it.n + 1} · ${Math.round(it.bpm)} BPM`);
-    else if (it.phase === 'segcountin') chainPanel.setStatus(`Подготовка → сегмент ${it.segIndex + 1}/${chain.segments.length} (${targetName(it.target)}) · превью · такт ${cp.barInSeg + 1}/${it.bars} · ${Math.round(it.bpm)} BPM`);
+    else if (it.phase === 'segcountin') chainPanel.setStatus(`Подготовка → сегмент ${it.segIndex + 1}/${curChain().segments.length} (${targetName(it.target)}) · превью · такт ${cp.barInSeg + 1}/${it.bars} · ${Math.round(it.bpm)} BPM`);
     else {
-      const laps = chain.laps > 0 ? `/${chain.laps}` : '';
-      chainPanel.setStatus(`Круг ${it.lap + 1}${laps} · сегмент ${it.segIndex + 1}/${chain.segments.length} (${targetName(it.target)}) · такт ${cp.barInSeg + 1}/${it.bars} · ${Math.round(it.bpm)} BPM`);
+      const laps = curChain().laps > 0 ? `/${curChain().laps}` : '';
+      chainPanel.setStatus(`Круг ${it.lap + 1}${laps} · сегмент ${it.segIndex + 1}/${curChain().segments.length} (${targetName(it.target)}) · такт ${cp.barInSeg + 1}/${it.bars} · ${Math.round(it.bpm)} BPM`);
     }
   }
   statusRaf = requestAnimationFrame(statusTick);
@@ -406,7 +409,7 @@ function openReview(): void {
     expected: engine.expectedFull(),
     onsets: recOnsets.map((o) => ({ time: o.time, peakDb: o.peakDb })),
     strictnessName: STRICTNESS.PRESETS[cs.strictnessIdx]?.name ?? '',
-    bpm: chain.tempo?.start ?? pattern.bpm,
+    bpm: curChain().tempo?.start ?? pattern.bpm,
     beatsPerBar: pattern.meter.num,
     gridDiv: Number(pattern.grid.duration.split('/')[1]) || 8,
     gridTup: pattern.grid.triplet ? 3 : 1,
@@ -425,9 +428,9 @@ function captureJson(sampleRate: number, audioStartCtxTime: number, editedOnsets
     recorded: new Date().toISOString(),
     sampleRate, audioStartCtxTime, outputLatencySec: engine.outputLatencySec(), sensDb: cs.micSensDb, sens: dbToSens(cs.micSensDb),
     note: 'времена expected/onsets/results — в шкале AudioContext.currentTime; sampleIndex = round((time - audioStartCtxTime) * sampleRate)',
-    bpm: chain.tempo?.start ?? pattern.bpm, strictness: STRICTNESS.PRESETS[cs.strictnessIdx]?.name, strictnessIdx: cs.strictnessIdx,
+    bpm: curChain().tempo?.start ?? pattern.bpm, strictness: STRICTNESS.PRESETS[cs.strictnessIdx]?.name, strictnessIdx: cs.strictnessIdx,
     detector: DETECTOR,
-    chain: { name: chain.name, laps: chain.laps, countIn: chain.countIn, segCountIn: chain.segCountIn, tempo: chain.tempo, segments: chain.segments },
+    chain: { name: curChain().name, laps: curChain().laps, countIn: curChain().countIn, segCountIn: curChain().segCountIn, tempo: curChain().tempo, segments: curChain().segments },
     guideMode: uiState.guideMode, guideOn: engine.guideEnabled(),
     targets: targets.map((t) => ({ id: t.id, name: t.name, meter: t.pattern.meter, notes: t.pattern.notes })),
     expected: engine.expectedLog(),
@@ -454,23 +457,25 @@ function deleteTarget(id: string): void {
   targets = targets.filter((t) => t.id !== id);
   if (!targets.length) targets = [makeTarget('Цель 1')];
   if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
-  chain.segments = chain.segments.filter((s) => byId(s.target));
-  persistTargets(); persistChain(); persistUi(); editor.refresh(); chainPanel.refresh();
+  for (const c of chains) c.segments = c.segments.filter((s) => byId(s.target));
+  persistTargets(); persistChains(); persistUi(); editor.refresh(); chainPanel.refresh();
 }
 
 // ── Цепочка/библиотека ──
-function bundle(): ChainFile { return makeChainBundle(chain, new Map(targets.map((t) => [t.id, t])), pattern); }
-function saveChainToLib(): void { const b = bundle(); chainLib = chainLib.filter((c) => c.id !== b.id); chainLib.push(b); persistChainLib(); chainPanel.refresh(); }
-function loadChainFromLib(id: string): void { const b = chainLib.find((c) => c.id === id); if (b) applyChainFile(b); }
+function cloneChain(c: Chain): Chain { return { id: c.id, name: c.name, segments: c.segments.map((s) => ({ ...s })), laps: c.laps, countIn: { ...c.countIn }, segCountIn: { ...c.segCountIn }, tempo: c.tempo ? { ...c.tempo } : null }; }
+function curChain(): Chain { return chains.find((c) => c.id === uiState.currentChainId) ?? chains[0]!; }
+function bundle(c: Chain): ChainFile { return makeChainBundle(c, new Map(targets.map((t) => [t.id, t])), pattern); }
 function applyChainFile(file: ChainFile): void {
   const res = parseChain(file);
   if (!res.ok) { alert('Цепочка повреждена:\n' + res.errors.join('\n')); return; }
   for (const t of res.targets) if (!byId(t.id)) targets.push(t);
-  chain = res.chain;
+  let c = res.chain;
+  if (chains.some((x) => x.id === c.id)) { c = cloneChain(c); c.id = uid('c'); }
+  chains.push(c); uiState.currentChainId = c.id;
   if (res.click) applyClickFile(serializeClick(res.click));
-  const first = chain.segments[0]?.target;
+  const first = c.segments[0]?.target;
   if (first && byId(first)) uiState.currentTargetId = first;
-  persistTargets(); persistChain(); persistUi(); editor.refresh(); chainPanel.refresh();
+  persistTargets(); persistChains(); persistUi(); editor.refresh(); chainPanel.refresh();
 }
 
 // ── Импорт ──
@@ -502,15 +507,31 @@ function applyTargetsVisibility(): void { targetsEl.style.display = uiState.targ
 // ── Хранилище ──
 function autosave(): void { saveCurrent(serializeClick(pattern)); }
 function persistTargets(): void { saveJson('metr.targets', targets.map(serializeTarget)); }
-function persistChain(): void { saveJson('metr.chain', serializeChain(chain)); }
-function persistChainLib(): void { saveJson('metr.chainlib', chainLib); }
+function persistChains(): void { saveJson('metr.chains', chains.map(serializeChain)); }
 function persistUi(): void { saveJson('metr.ui', uiState); }
 function persistCheck(): void { saveJson('metr.check', cs); }
 function persistCalib(): void { saveJson('metr.calib', calibOffsets); }
 
 function loadInitialPattern(): Pattern { const raw = loadCurrent(); if (raw) { const res = parseClick(raw); if (res.ok) return res.pattern; } return defaultPattern(); }
 function loadTargets(): Target[] { const arr = loadJson<unknown[]>('metr.targets'); if (!Array.isArray(arr)) return []; const out: Target[] = []; for (const raw of arr) { const r = parseTarget(raw); if (r.ok) out.push(r.target); } return out; }
-function loadChainState(): Chain { const raw = loadJson<unknown>('metr.chain'); if (raw) { const r = parseChain(raw); if (r.ok) return r.chain; } return defaultChain(uid('c')); }
+function loadChainsAndMigrate(): Chain[] {
+  const stored = loadJson<unknown[]>('metr.chains');
+  if (Array.isArray(stored)) {
+    const out: Chain[] = [];
+    for (const raw of stored) { const r = parseChain(raw); if (r.ok) out.push(r.chain); }
+    if (out.length) return out;
+  }
+  // миграция со старой схемы (metr.chain + metr.chainlib), с переносом встроенных целей
+  const out: Chain[] = [];
+  const lib = loadJson<unknown[]>('metr.chainlib');
+  if (Array.isArray(lib)) for (const raw of lib) {
+    const r = parseChain(raw);
+    if (r.ok) { out.push(r.chain); for (const t of r.targets) if (!targets.some((x) => x.id === t.id)) targets.push(t); }
+  }
+  const active = loadJson<unknown>('metr.chain');
+  if (active) { const r = parseChain(active); if (r.ok && !out.some((c) => c.id === r.chain.id)) out.push(r.chain); }
+  return out.length ? out : [defaultChain(uid('c'))];
+}
 
 // ── Утилиты ──
 function mkPanel(name: string): HTMLDivElement { const d = document.createElement('div'); d.className = `panel panel-${name}`; return d; }

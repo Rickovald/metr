@@ -17,21 +17,24 @@ export interface ChainHost {
   setTempo(plan: TempoPlan | null): void;
   renameChain(name: string): void;
   chainList(): Array<{ id: string; name: string }>;
-  saveChain(): void;
-  loadChain(id: string): void;
+  currentChainId(): string;
+  selectChain(id: string): void;
+  newChain(): void;
+  duplicateChain(): void;
   deleteChain(id: string): void;
   exportChain(): void;
   importChain(): void;
 }
 
 export function createChainPanel(container: HTMLElement, host: ChainHost) {
+  const selector = el('select', { class: 'diag-select', onchange: (e) => host.selectChain((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
   const nameInput = el('input', { type: 'text', class: 'preset-name', placeholder: 'имя цепочки', onchange: (e) => host.renameChain((e.target as HTMLInputElement).value) });
-  const selector = el('select', { class: 'diag-select', onchange: (e) => { const v = (e.target as HTMLSelectElement).value; if (v) host.loadChain(v); } }) as HTMLSelectElement;
 
   const head = el('div', { class: 'tb-row' }, [
-    el('label', {}, ['ЦЕПОЧКА']), nameInput, selector,
-    el('button', { class: 'btn', onclick: () => host.saveChain() }, ['Сохранить']),
-    el('button', { class: 'btn btn-x', title: 'Удалить из библиотеки', onclick: () => host.deleteChain(host.chain().id) }, ['×']),
+    el('label', {}, ['ЦЕПОЧКА']), selector, nameInput,
+    el('button', { class: 'btn', onclick: () => host.newChain() }, ['+ новая']),
+    el('button', { class: 'btn', title: 'Дублировать цепочку', onclick: () => host.duplicateChain() }, ['дубль']),
+    el('button', { class: 'btn btn-x', title: 'Удалить цепочку', onclick: () => host.deleteChain(host.currentChainId()) }, ['×']),
     el('button', { class: 'btn', onclick: () => host.exportChain() }, ['Экспорт']),
     el('button', { class: 'btn', onclick: () => host.importChain() }, ['Импорт']),
   ]);
@@ -105,9 +108,12 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
     const c = host.chain();
     if (document.activeElement !== nameInput) nameInput.value = c.name;
     clear(selector);
-    selector.append(el('option', { value: '' }, ['— библиотека —']));
-    for (const x of host.chainList()) selector.append(el('option', { value: x.id }, [x.name || '(без имени)']));
-    selector.value = '';
+    for (const x of host.chainList()) {
+      const opt = el('option', { value: x.id }, [x.name || '(без имени)']);
+      if (x.id === c.id) opt.setAttribute('selected', '');
+      selector.append(opt);
+    }
+    selector.value = c.id;
 
     clear(segList);
     if (c.segments.length === 0) segList.append(el('div', { class: 'muted' }, ['Нет сегментов. Добавьте сегмент и выберите цель.']));
