@@ -29,7 +29,7 @@ import { showReviewModal, type ReviewOnset } from './ui/review-view';
 import { el } from './ui/dom';
 import {
   saveCurrent, loadCurrent, savePresets, loadPresets,
-  saveJson, loadJson, downloadJson, downloadWav, pickJsonFile, pickAudioFile,
+  saveJson, loadJson, downloadJson, downloadWav, pickJsonFile, pickJsonFiles, pickAudioFile,
 } from './ui/storage';
 
 const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4', 'Сэмпл'];
@@ -135,7 +135,7 @@ const editor = createTargetEditor(editorBox, {
   setTargetMeter(num, den) { const p = curTarget().pattern; p.meter = { num, den }; p.notes = clampNotesToBar(p.notes, p.meter); persistTargets(); editor.refresh(); },
   setTargetGrid(duration, triplet) { curTarget().pattern.grid = { duration, triplet }; persistTargets(); editor.refresh(); },
   exportTarget() { downloadJson(serializeTarget(curTarget()), `${slug(curTarget().name)}.target.json`); },
-  importTarget() { void doImportTarget(); },
+  importTarget() { void doImportMany(); },
   onTargetEdit(notes) { curTarget().pattern.notes = notes; persistTargets(); },
   targetDefaultLevel: () => targetLevel,
   setTargetDefaultLevel(l) { targetLevel = l; },
@@ -169,7 +169,7 @@ const chainPanel = createChainPanel(chainBox, {
   duplicateChain() { const c = cloneChain(curChain()); c.id = uid('c'); c.name = curChain().name + ' (копия)'; chains.push(c); uiState.currentChainId = c.id; persistChains(); persistUi(); chainPanel.refresh(); },
   deleteChain(id) { chains = chains.filter((c) => c.id !== id); if (!chains.length) chains = [defaultChain(uid('c'))]; if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id; persistChains(); persistUi(); chainPanel.refresh(); },
   exportChain() { downloadJson(bundle(curChain()), `${slug(curChain().name)}.chain.json`); },
-  importChain() { void doImportChain(); },
+  importChain() { void doImportMany(); },
 });
 
 const checkPanel = createCheckPanel(checkBox, {
@@ -481,15 +481,37 @@ function applyChainFile(file: ChainFile): void {
 // ── Импорт ──
 async function doLoadSample(): Promise<void> { try { const buf = await pickAudioFile(); await engine.loadSample(buf); syncRoll(); toolbar.refresh(); } catch (e) { console.warn('Сэмпл не загружен:', e); } }
 async function doImportClick(): Promise<void> { try { const raw = await pickJsonFile(); const res = parseClick(raw); if (res.ok) applyClickFile(serializeClick(res.pattern)); else alert('Ошибки импорта:\n' + res.errors.join('\n')); } catch (e) { console.warn('Импорт отменён:', e); } }
-async function doImportTarget(): Promise<void> {
+async function doImportMany(): Promise<void> {
   try {
-    const raw = await pickJsonFile(); const res = parseTarget(raw);
-    if (!res.ok) { alert('Ошибки цели:\n' + res.errors.join('\n')); return; }
-    const t = res.target; if (byId(t.id)) t.id = uid('t');
-    targets.push(t); uiState.currentTargetId = t.id; persistTargets(); persistUi(); editor.refresh(); chainPanel.refresh();
-  } catch (e) { console.warn('Импорт цели отменён:', e); }
+    const files = await pickJsonFiles();
+    let nt = 0, nc = 0, ncl = 0; const errs: string[] = [];
+    for (const { name, data } of files) {
+      if (!data || typeof data !== 'object') { errs.push(`${name}: не JSON-объект`); continue; }
+      const kind = (data as { kind?: unknown }).kind;
+      if (kind === 'target') {
+        const r = parseTarget(data);
+        if (r.ok) { const t = r.target; if (byId(t.id)) t.id = uid('t'); targets.push(t); uiState.currentTargetId = t.id; nt++; }
+        else errs.push(`${name}: ${r.errors.join('; ')}`);
+      } else if (kind === 'chain') {
+        const r = parseChain(data);
+        if (r.ok) {
+          for (const t of r.targets) if (!byId(t.id)) targets.push(t);
+          let c = r.chain; if (chains.some((x) => x.id === c.id)) { c = cloneChain(c); c.id = uid('c'); }
+          chains.push(c); uiState.currentChainId = c.id;
+          if (r.click) applyClickFile(serializeClick(r.click)); nc++;
+        } else errs.push(`${name}: ${r.errors.join('; ')}`);
+      } else if (kind === 'click') {
+        const r = parseClick(data);
+        if (r.ok) { applyClickFile(serializeClick(r.pattern)); ncl++; }
+        else errs.push(`${name}: ${r.errors.join('; ')}`);
+      } else errs.push(`${name}: неизвестный тип (kind=${String(kind)})`);
+    }
+    persistTargets(); persistChains(); persistUi(); editor.refresh(); chainPanel.refresh();
+    const parts = [nt ? `${nt} целей` : '', nc ? `${nc} цепочек` : '', ncl ? `${ncl} кликов` : ''].filter(Boolean);
+    chainPanel.setStatus(parts.length ? `Импортировано: ${parts.join(', ')}` : 'Ничего не импортировано');
+    if (errs.length) alert('Пропущены файлы:\n' + errs.join('\n'));
+  } catch (e) { console.warn('Импорт отменён:', e); }
 }
-async function doImportChain(): Promise<void> { try { const raw = await pickJsonFile(); applyChainFile(raw as ChainFile); } catch (e) { console.warn('Импорт цепочки отменён:', e); } }
 
 function applyClickFile(file: ReturnType<typeof serializeClick>): void {
   const res = parseClick(file);

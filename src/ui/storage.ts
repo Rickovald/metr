@@ -58,6 +58,24 @@ export function pickJsonFile(): Promise<unknown> {
   });
 }
 
+/** Выбрать несколько JSON-файлов разом (массовый импорт). Возвращает имя + разобранные данные (data=null, если не JSON). */
+export function pickJsonFiles(): Promise<Array<{ name: string; data: unknown }>> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'application/json,.json'; input.multiple = true;
+    input.onchange = () => {
+      const files = Array.from(input.files ?? []);
+      if (!files.length) { reject(new Error('Файлы не выбраны')); return; }
+      Promise.all(files.map((f) => f.text().then((t) => {
+        let data: unknown = null;
+        try { data = JSON.parse(t); } catch { data = null; }
+        return { name: f.name, data };
+      }))).then(resolve, reject);
+    };
+    input.click();
+  });
+}
+
 /** Прочитать выбранный аудиофайл как ArrayBuffer (для сэмпла). */
 export function pickAudioFile(): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
