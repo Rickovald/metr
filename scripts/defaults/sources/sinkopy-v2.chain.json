@@ -1,0 +1,384 @@
+{
+  "app": "metr",
+  "kind": "chain",
+  "version": 1,
+  "id": "c-mxs1y0-1",
+  "name": "Синкопы v2",
+  "segments": [
+    {
+      "target": "t-mx7iq6g8-3",
+      "bars": 8
+    },
+    {
+      "target": "t-mxhfw7rc-1",
+      "bars": 8
+    },
+    {
+      "target": "t-mxs1y03-1",
+      "bars": 8
+    },
+    {
+      "target": "t-mxs1y04-1",
+      "bars": 8
+    },
+    {
+      "target": "t-mxs1y05-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxs1y06-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxs1y07-1",
+      "bars": 4
+    }
+  ],
+  "laps": 0,
+  "countIn": {
+    "on": true,
+    "bars": 1
+  },
+  "segCountIn": {
+    "on": true,
+    "bars": 1
+  },
+  "tempo": null,
+  "targets": [
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mx7iq6g8-3",
+      "name": "Синкопа",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxhfw7rc-1",
+      "name": "Синкопа 2",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 24,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 84,
+          "level": 3,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxs1y03-1",
+      "name": "Синкопа 3 (акцент на И)",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxs1y04-1",
+      "name": "Синкопа 4 (акцент И4)",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 24,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxs1y05-1",
+      "name": "Тресилло 3+3+2",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxs1y06-1",
+      "name": "Тресилло + призраки",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 12,
+          "level": 2,
+          "grid": "1/8"
+        },
+        {
+          "tick": 24,
+          "level": 2,
+          "grid": "1/8"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 48,
+          "level": 2,
+          "grid": "1/8"
+        },
+        {
+          "tick": 60,
+          "level": 2,
+          "grid": "1/8"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 84,
+          "level": 2,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxs1y07-1",
+      "name": "Затакт: _ 2 3 И4>",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 24,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 48,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    }
+  ],
+  "click": {
+    "app": "metr",
+    "kind": "click",
+    "version": 1,
+    "bpm": 80,
+    "master": 1,
+    "meter": {
+      "num": 4,
+      "den": 4
+    },
+    "grid": {
+      "duration": "1/8",
+      "triplet": false
+    },
+    "notes": [
+      {
+        "tick": 0,
+        "voice": 2,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 24,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 48,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 72,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      }
+    ]
+  }
+}

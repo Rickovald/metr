@@ -12,6 +12,7 @@ import {
 } from './core/io';
 import { type Chain, type TempoPlan, defaultChain } from './core/chain';
 import { parseTagDefs, makeTagId, type TagDef } from './core/tags';
+import { buildDefaults } from './core/defaults';
 import { computeOffsetFromBeats } from './core/calibration';
 import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
@@ -52,9 +53,19 @@ let tagDefs: TagDef[] = parseTagDefs(loadJson<unknown>('metr.tagdefs'));
 let targetFilterId: string | null = null;
 let chainFilterId: string | null = null;
 let targetLevel: number = CHAIN.TARGET_LEVEL_DEFAULT;
+// Чистый старт (пустое хранилище): засеять встроенную библиотеку — цепочки-пресеты, их цели и клик.
+if (!chains.length) {
+  const def = buildDefaults();
+  if (def.chains.length) {
+    chains = def.chains;
+    for (const t of def.targets) if (!targets.some((x) => x.id === t.id)) targets.push(t);
+    if (def.click && !loadCurrent()) { pattern = def.click; autosave(); }
+    persistTargets(); persistChains();
+  }
+}
+if (!chains.length) chains = [defaultChain(uid('c'))];
 if (!targets.length) targets = [makeTarget('Цель 1')];
 if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
-if (!chains.length) chains = [defaultChain(uid('c'))];
 if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id;
 
 // проверка
@@ -623,7 +634,7 @@ function loadChainsAndMigrate(): Chain[] {
   }
   const active = loadJson<unknown>('metr.chain');
   if (active) { const r = parseChain(active); if (r.ok && !out.some((c) => c.id === r.chain.id)) out.push(r.chain); }
-  return out.length ? out : [defaultChain(uid('c'))];
+  return out; // посев дефолтов — в init (buildDefaults)
 }
 
 // ── Утилиты ──

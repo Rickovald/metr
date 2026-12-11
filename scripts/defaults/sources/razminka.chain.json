@@ -1,0 +1,381 @@
+{
+  "app": "metr",
+  "kind": "chain",
+  "version": 1,
+  "id": "c-mx23lpn6-1",
+  "name": "Разминка",
+  "segments": [
+    {
+      "target": "t-mx7iq6g8-3",
+      "bars": 8
+    },
+    {
+      "target": "t-mx35498t-1",
+      "bars": 8
+    },
+    {
+      "target": "t-mx23n5lq-3",
+      "bars": 8
+    },
+    {
+      "target": "t-mx7ip61k-1",
+      "bars": 8
+    },
+    {
+      "target": "t-mx351lzy-1",
+      "bars": 8
+    },
+    {
+      "target": "t-mx23n5lq-3",
+      "bars": 8
+    }
+  ],
+  "laps": 0,
+  "countIn": {
+    "on": true,
+    "bars": 1
+  },
+  "segCountIn": {
+    "on": true,
+    "bars": 1
+  },
+  "tempo": null,
+  "targets": [
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mx7iq6g8-3",
+      "name": "Синкопа",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mx35498t-1",
+      "name": "Четверти closed",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/4",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/4"
+        },
+        {
+          "tick": 24,
+          "level": 5,
+          "grid": "1/4"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/4"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/4"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mx23n5lq-3",
+      "name": "Восьмые pm",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 12,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 24,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 60,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mx7ip61k-1",
+      "name": "16 open",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/16",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 6,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 12,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 18,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 24,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 30,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 42,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 54,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 60,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 66,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 78,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 90,
+          "level": 5,
+          "grid": "1/16"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mx351lzy-1",
+      "name": "Триоли 8",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": true
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 8,
+          "level": 4,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 16,
+          "level": 4,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 24,
+          "level": 5,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 32,
+          "level": 4,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 40,
+          "level": 4,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 56,
+          "level": 4,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 64,
+          "level": 4,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 80,
+          "level": 4,
+          "grid": "1/8T"
+        },
+        {
+          "tick": 88,
+          "level": 4,
+          "grid": "1/8T"
+        }
+      ]
+    }
+  ],
+  "click": {
+    "app": "metr",
+    "kind": "click",
+    "version": 1,
+    "bpm": 80,
+    "master": 1,
+    "meter": {
+      "num": 4,
+      "den": 4
+    },
+    "grid": {
+      "duration": "1/8",
+      "triplet": false
+    },
+    "notes": [
+      {
+        "tick": 0,
+        "voice": 2,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 24,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 48,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 72,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      }
+    ]
+  }
+}

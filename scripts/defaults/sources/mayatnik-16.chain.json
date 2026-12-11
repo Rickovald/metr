@@ -1,0 +1,729 @@
+{
+  "app": "metr",
+  "kind": "chain",
+  "version": 1,
+  "id": "c-mxm1y0-1",
+  "name": "Маятник 16",
+  "segments": [
+    {
+      "target": "t-mxm1y01-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxm1y02-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxm1y03-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxm1y04-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxm1y05-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxm1y06-1",
+      "bars": 4
+    },
+    {
+      "target": "t-mxm1y07-1",
+      "bars": 4
+    }
+  ],
+  "laps": 0,
+  "countIn": {
+    "on": true,
+    "bars": 1
+  },
+  "segCountIn": {
+    "on": true,
+    "bars": 1
+  },
+  "tempo": null,
+  "targets": [
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxm1y01-1",
+      "name": "8-е: акцент на И",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/8",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 12,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 24,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 48,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 60,
+          "level": 5,
+          "grid": "1/8"
+        },
+        {
+          "tick": 72,
+          "level": 3,
+          "grid": "1/8"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/8"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxm1y02-1",
+      "name": "16: акцент РАЗ та и та",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/16",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 6,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 18,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 24,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 30,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 36,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 42,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 54,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 66,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 78,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 84,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 90,
+          "level": 3,
+          "grid": "1/16"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxm1y03-1",
+      "name": "16: акцент раз ТА и та",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/16",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 6,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 18,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 24,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 30,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 36,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 42,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 48,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 54,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 66,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 72,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 78,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 84,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 90,
+          "level": 3,
+          "grid": "1/16"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxm1y04-1",
+      "name": "16: акцент раз та И та",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/16",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 6,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 12,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 18,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 24,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 30,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 42,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 48,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 54,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 60,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 66,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 72,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 78,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 90,
+          "level": 3,
+          "grid": "1/16"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxm1y05-1",
+      "name": "16: акцент раз та и ТА",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/16",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 6,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 18,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 24,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 30,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 36,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 42,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 48,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 54,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 66,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 72,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 78,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 84,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 90,
+          "level": 5,
+          "grid": "1/16"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxm1y06-1",
+      "name": "16: акценты 3+3+2",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/16",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 6,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 18,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 24,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 30,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 42,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 48,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 54,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 66,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 72,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 78,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 84,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 90,
+          "level": 3,
+          "grid": "1/16"
+        }
+      ]
+    },
+    {
+      "app": "metr",
+      "kind": "target",
+      "version": 1,
+      "id": "t-mxm1y07-1",
+      "name": "16: акцент каждую 3-ю",
+      "meter": {
+        "num": 4,
+        "den": 4
+      },
+      "grid": {
+        "duration": "1/16",
+        "triplet": false
+      },
+      "notes": [
+        {
+          "tick": 0,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 6,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 12,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 18,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 24,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 30,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 36,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 42,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 48,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 54,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 60,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 66,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 72,
+          "level": 5,
+          "grid": "1/16"
+        },
+        {
+          "tick": 78,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 84,
+          "level": 3,
+          "grid": "1/16"
+        },
+        {
+          "tick": 90,
+          "level": 5,
+          "grid": "1/16"
+        }
+      ]
+    }
+  ],
+  "click": {
+    "app": "metr",
+    "kind": "click",
+    "version": 1,
+    "bpm": 70,
+    "master": 1,
+    "meter": {
+      "num": 4,
+      "den": 4
+    },
+    "grid": {
+      "duration": "1/8",
+      "triplet": false
+    },
+    "notes": [
+      {
+        "tick": 0,
+        "voice": 2,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 24,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 48,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      },
+      {
+        "tick": 72,
+        "voice": 3,
+        "level": 5,
+        "grid": "1/4"
+      }
+    ]
+  }
+}
