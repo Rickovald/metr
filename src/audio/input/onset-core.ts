@@ -69,8 +69,13 @@ export class OnsetDetector {
   private prevMag: Float32Array;
   private curMag: Float32Array;
   private whEnv: Float32Array;
-  private fluxHist: number[] = [];
+  private fluxRing: Float32Array;
+  private scratch: Float32Array;
+  private fluxPos = 0;
+  private fluxCount = 0;
   private histLen: number;
+  private cachedThr = Infinity;
+  private sinceThr = 0;
   private f2 = 0;
   private f1 = 0;
   private t1 = 0;
@@ -91,6 +96,8 @@ export class OnsetDetector {
     this.whEnv = new Float32Array(this.bins).fill(DETECTOR.WH_FLOOR);
     const framesPerSec = sampleRate / this.hop;
     this.histLen = Math.max(8, Math.round((DETECTOR.THRESH_WINDOW_MS / 1000) * framesPerSec));
+    this.fluxRing = new Float32Array(this.histLen);
+    this.scratch = new Float32Array(this.histLen);
   }
 
   setSensitivity(s: number): void { this.sens = s; }
@@ -101,7 +108,7 @@ export class OnsetDetector {
     const out: Onset[] = [];
     for (let i = 0; i < block.length; i++) {
       this.ring[this.pos] = block[i]!;
-      this.pos = (this.pos + 1) % this.size;
+      this.pos = this.pos + 1 >= this.size ? 0 : this.pos + 1;
       if (this.filled < this.size) this.filled++;
       this.sinceHop++;
       if (this.sinceHop >= this.hop && this.filled >= this.size) {
@@ -114,11 +121,13 @@ export class OnsetDetector {
 
   private analyze(frameTime: number, out: Onset[]): void {
     let peak = 0;
+    let idx = this.pos;
     for (let k = 0; k < this.size; k++) {
-      const x = this.ring[(this.pos + k) % this.size]!;
+      const x = this.ring[idx]!;
       const a = x < 0 ? -x : x; if (a > peak) peak = a;
       this.re[k] = x * this.win[k]!;
       this.im[k] = 0;
+      idx = idx + 1 >= this.size ? 0 : idx + 1;
     }
     this.fft.transform(this.re, this.im);
     // Adaptive whitening: каждый бин нормируем на свой недавний пик-конверт (спадает WH_DECAY,
@@ -149,15 +158,23 @@ export class OnsetDetector {
   /** Порог = max(FLUX_FLOOR, DELTA·медиана + K_STD·σ потока по окну), делится на чувствительность.
    *  Медиана robust к самим атакам и масштабируется под громкость. */
   private threshold(): number {
-    const h = this.fluxHist;
-    if (h.length < DETECTOR.MIN_HIST) return Infinity;
-    const sorted = h.slice().sort((a, b) => a - b);
-    const mid = sorted.length >> 1;
-    const median = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-    let mean = 0; for (const v of h) mean += v; mean /= h.length;
-    let varr = 0; for (const v of h) varr += (v - mean) ** 2; varr /= h.length;
+    const n = this.fluxCount;
+    if (n < DETECTOR.MIN_HIST) return Infinity;
+    // Пересчёт раз в THRESH_EVERY кадров: окно потока меняется медленно, а сортировка
+    // каждый кадр — лишняя работа в аудио-потоке. Буферы переиспользуются (без аллокаций → без GC).
+    if (this.sinceThr > 0 && this.cachedThr !== Infinity) { this.sinceThr--; return this.cachedThr; }
+    this.sinceThr = DETECTOR.THRESH_EVERY - 1;
+    const r = this.fluxRing, sc = this.scratch;
+    let mean = 0;
+    for (let i = 0; i < n; i++) { const v = r[i]!; sc[i] = v; mean += v; }
+    mean /= n;
+    let varr = 0; for (let i = 0; i < n; i++) { const d = r[i]! - mean; varr += d * d; } varr /= n;
+    const view = sc.subarray(0, n); view.sort();
+    const mid = n >> 1;
+    const median = n % 2 ? view[mid]! : (view[mid - 1]! + view[mid]!) / 2;
     const adaptive = DETECTOR.DELTA * median + DETECTOR.K_STD * Math.sqrt(varr);
-    return Math.max(DETECTOR.FLUX_FLOOR, adaptive) / Math.max(0.0001, this.sens);
+    this.cachedThr = Math.max(DETECTOR.FLUX_FLOOR, adaptive) / Math.max(0.0001, this.sens);
+    return this.cachedThr;
   }
 
   /** Пик-пикинг с задержкой в один кадр: решение по среднему кадру f1 (локальный максимум). */
@@ -165,14 +182,15 @@ export class OnsetDetector {
     const MS = 1000;
     const thr = this.threshold();
     const isLocalMax = this.f1 >= this.f2 && this.f1 > flux;
-    if (this.fluxHist.length >= DETECTOR.MIN_HIST && isLocalMax && this.f1 > thr
+    if (this.fluxCount >= DETECTOR.MIN_HIST && isLocalMax && this.f1 > thr
         && this.peak1 > DETECTOR.FLOOR && (this.t1 - this.lastOnset) * MS > this.refractoryMs) {
       this.lastOnset = this.t1;
       out.push({ time: this.t1, peak: this.peak1 });
     }
     this.f2 = this.f1;
     this.f1 = flux; this.t1 = time; this.peak1 = peak;
-    this.fluxHist.push(flux);
-    if (this.fluxHist.length > this.histLen) this.fluxHist.shift();
+    this.fluxRing[this.fluxPos] = flux;
+    this.fluxPos = this.fluxPos + 1 >= this.histLen ? 0 : this.fluxPos + 1;
+    if (this.fluxCount < this.histLen) this.fluxCount++;
   }
 }
