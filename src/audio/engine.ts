@@ -71,6 +71,7 @@ export class Engine {
   private dbgDropped = 0;
   private expLog: Array<{ time: number; stepSec: number; level?: number; meta: SegPos }> = [];
   private expFull: Array<Omit<Expected, 'id'>> = [];
+  private calibBeats: number[] | null = null;
 
   constructor(private pattern: Pattern) {
     const Ctx: typeof AudioContext =
@@ -109,6 +110,7 @@ export class Engine {
       }
       if (this.checkActive && hit.expect) this.registerExpected(e.audioTime, hit.expect);
     }
+    if (this.calibBeats && e.payload.some((h) => h.buffer)) this.calibBeats.push(e.audioTime);
   }
 
   /** Задержка вывода: нота слышна на столько позже планирования. */
@@ -311,6 +313,9 @@ export class Engine {
   expectedLog(): Array<{ time: number; stepSec: number; level?: number; meta: SegPos }> { return this.expLog.slice(); }
   expectedFull(): Array<Omit<Expected, 'id'>> { return this.expFull.slice(); }
   outputLatencySec(): number { return this.outputLatency(); }
+  /** Калибровка: собрать времена сыгранных долей. */
+  beginCalib(): void { this.calibBeats = []; }
+  endCalib(): number[] { const b = this.calibBeats ?? []; this.calibBeats = null; return b; }
   checkDebug(): string {
     let hit = 0, extra = 0, miss = 0;
     for (const r of this.matcher.results()) { if (r.kind === 'hit') hit++; else if (r.kind === 'extra') extra++; else miss++; }

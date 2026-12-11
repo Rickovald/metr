@@ -12,7 +12,7 @@ import {
 } from './core/io';
 import { type Chain, type TempoPlan, defaultChain } from './core/chain';
 import { parseTagDefs, makeTagId, type TagDef } from './core/tags';
-import { computeOffset } from './core/calibration';
+import { computeOffsetFromBeats } from './core/calibration';
 import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
 import type { HitSource, PlayerHit } from './audio/input/types';
@@ -69,7 +69,7 @@ let checkMode: CheckMode = 'off';
 let micInputs: InputDevice[] = [];
 let micChannels = 1;
 let source: HitSource | null = null;
-let calibOffsets: Record<string, number> = loadJson<Record<string, number>>('metr.calib') ?? {};
+let calibOffsets: Record<string, number> = loadJson<Record<string, number>>('metr.calib2') ?? {};
 let calibrating = false;
 let calibBuf: number[] = [];
 let hadResults = false;
@@ -210,6 +210,7 @@ const checkPanel = createCheckPanel(checkBox, {
   setMicSensDb(db) { cs.micSensDb = db; (source as MicSource | null)?.setSens?.(dbToSens(db)); persistCheck(); },
   micLevel: () => source?.level() ?? 0,
   calibrate() { void startCalibration(); },
+  resetCalibration() { resetCalibration(); },
   showReport() { openReport(); },
   recording: () => recordArmed,
   setRecording(b) { recordArmed = b; },
@@ -370,32 +371,54 @@ function errMsg(e: unknown): string {
 function onSourceHit(h: PlayerHit): void {
   if (checkMode === 'mic') { micOnsets += 1; checkPanel.setOnsetCount(micOnsets); }
   if (recActive) recOnsets.push({ time: h.time, peakDb: h.peakDb });
-  const time = h.time + calibOffset();
-  if (calibrating) { calibBuf.push(time); return; }
+  if (calibrating) { calibBuf.push(h.time); return; } // raw-время удара для калибровки
   if (!engine.inChain()) return; // проверка только во время цепочки
   hadResults = true;
-  engine.onPlayerHit(time, h.peakDb);
+  engine.onPlayerHit(h.time + calibOffset(), h.peakDb);
 }
 function calibOffset(): number { return calibOffsets[inputKey()] ?? 0; }
 function inputKey(): string { return checkMode === 'mic' ? `mic:${cs.micDevice}:${cs.micChannel}` : 'button'; }
 
 // ── Калибровка ──
+let calibToken = 0;
 async function startCalibration(): Promise<void> {
   if (checkMode === 'off') { alert('Сначала выберите источник проверки (Кнопка или Микрофон).'); return; }
   if (engine.playing) engine.stop();
   stopPlayheads();
-  calibBuf = []; calibrating = true;
+  const token = ++calibToken;
+  calibBuf = []; calibrating = false;
+  engine.beginCalib();
   await engine.play();
   roll.startPlayhead(); toolbar.refresh();
-  const periodSec = 60 / pattern.bpm;
-  const durMs = LATENCY.CALIB_BARS_DEFAULT * barSeconds(pattern.meter, pattern.bpm) * MS;
-  chainPanel.setStatus(`Калибровка: стучите ровные четверти ${LATENCY.CALIB_BARS_DEFAULT} такта…`);
+  const barSec = barSeconds(pattern.meter, pattern.bpm);
+  const countInMs = LATENCY.CALIB_COUNTIN_BARS * barSec * MS;
+  const measureMs = LATENCY.CALIB_BARS_DEFAULT * barSec * MS;
+  chainPanel.setStatus(`Калибровка: отсчёт ${LATENCY.CALIB_COUNTIN_BARS} такта — вступайте ровными четвертями…`);
   window.setTimeout(() => {
-    calibrating = false; engine.stop(); stopPlayheads(); toolbar.refresh();
-    const c = computeOffset(calibBuf, periodSec);
-    calibOffsets[inputKey()] = c.offsetSec; persistCalib();
-    chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n} ударов)`);
-  }, durMs);
+    if (token !== calibToken || !engine.playing) return;
+    calibBuf = []; calibrating = true;
+    chainPanel.setStatus(`Калибровка: считаю — ровные четверти ${LATENCY.CALIB_BARS_DEFAULT} такта…`);
+    window.setTimeout(() => {
+      if (token !== calibToken) return;
+      calibrating = false;
+      const beats = engine.endCalib();
+      engine.stop(); stopPlayheads(); toolbar.refresh();
+      finishCalibration(beats);
+    }, measureMs);
+  }, countInMs);
+}
+function finishCalibration(beats: number[]): void {
+  const c = computeOffsetFromBeats(calibBuf, beats, engine.outputLatencySec());
+  if (c.n < LATENCY.CALIB_MIN_HITS) { chainPanel.setStatus(`Калибровка: мало ударов (${c.n}) — не сохранено. Стучите ровнее и громче.`); return; }
+  if (Math.abs(c.offsetSec) * MS > LATENCY.CALIB_MAX_MS) { chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(0)} мс вне нормы (±${LATENCY.CALIB_MAX_MS} мс) — не сохранено.`); return; }
+  calibOffsets[inputKey()] = c.offsetSec; persistCalib();
+  chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n} ударов)`);
+}
+function resetCalibration(): void {
+  calibToken += 1; calibrating = false;
+  delete calibOffsets[inputKey()]; persistCalib();
+  if (engine.playing) { engine.stop(); stopPlayheads(); toolbar.refresh(); }
+  chainPanel.setStatus('Калибровка сброшена — сдвиг 0');
 }
 
 // ── Запись для анализа и пост-сессионный разбор ──
@@ -551,7 +574,7 @@ function deleteTagDef(id: string): void {
   persistTagDefs(); persistTargets(); persistChains(); editor.refresh(); chainPanel.refresh();
 }
 function persistCheck(): void { saveJson('metr.check', cs); }
-function persistCalib(): void { saveJson('metr.calib', calibOffsets); }
+function persistCalib(): void { saveJson('metr.calib2', calibOffsets); }
 
 function loadInitialPattern(): Pattern { const raw = loadCurrent(); if (raw) { const res = parseClick(raw); if (res.ok) return res.pattern; } return defaultPattern(); }
 function loadTargets(): Target[] { const arr = loadJson<unknown[]>('metr.targets'); if (!Array.isArray(arr)) return []; const out: Target[] = []; for (const raw of arr) { const r = parseTarget(raw); if (r.ok) out.push(r.target); } return out; }
