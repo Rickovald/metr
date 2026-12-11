@@ -24,7 +24,8 @@ export interface CheckHost {
   micSensDb(): number;
   setMicSensDb(db: number): void;
   micLevel(): number;
-  calibrate(): void;
+  calibrateLoopback(): void;
+  calibrateTap(): void;
   resetCalibration(): void;
   showReport(): void;
   recording(): boolean;
@@ -40,8 +41,9 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   presets().forEach((p, i) => strictSel.append(el('option', { value: i }, [p.name])));
   const rtChk = el('input', { type: 'checkbox', onchange: () => host.setRealtime(rtChk.checked) }) as HTMLInputElement;
   const dynChk = el('input', { type: 'checkbox', onchange: () => host.setDyn(dynChk.checked) }) as HTMLInputElement;
-  const calibBtn = el('button', { class: 'btn', onclick: () => host.calibrate() }, ['Калибровка…']);
-  const calibResetBtn = el('button', { class: 'btn btn-x', title: 'Сбросить калибровку (сдвиг 0)', onclick: () => host.resetCalibration() }, ['⟲']);
+  const calibClickBtn = el('button', { class: 'btn', title: 'По клику: клик должен попадать на вход (лупбэк карты / кабель out→in / колонки у микрофона), вы молчите — не зависит от игры', onclick: () => host.calibrateLoopback() }, ['клик']);
+  const calibTapBtn = el('button', { class: 'btn', title: 'По ударам: стучите ровные четверти (для DI без маршрутизации клика). Внимание: включает и ваш собственный сдвиг тянешь/спешишь', onclick: () => host.calibrateTap() }, ['удары']);
+  const calibResetBtn = el('button', { class: 'btn btn-x', title: 'Сбросить калибровку (вернуть авто-оценку)', onclick: () => host.resetCalibration() }, ['⟲']);
   const reportBtn = el('button', { class: 'btn', onclick: () => host.showReport() }, ['Отчёт']);
 
   const row = el('div', { class: 'tb-row' }, [
@@ -49,7 +51,8 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     el('span', { class: 'tb-group' }, [el('label', {}, ['СТРОГОСТЬ']), strictSel]),
     el('label', { class: 'inline-chk' }, [rtChk, el('span', {}, [' реалтайм-метки'])]),
     el('label', { class: 'inline-chk' }, [dynChk, el('span', {}, [' динамика'])]),
-    calibBtn, calibResetBtn, reportBtn,
+    el('span', { class: 'tb-group' }, [el('label', {}, ['КАЛИБРОВКА']), calibClickBtn, calibTapBtn, calibResetBtn]),
+    reportBtn,
   ]);
 
   // Живая диагностика связки «удар → сопоставление» (видна при включённой проверке)

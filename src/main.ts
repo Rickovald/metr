@@ -209,7 +209,8 @@ const checkPanel = createCheckPanel(checkBox, {
   micSensDb: () => cs.micSensDb,
   setMicSensDb(db) { cs.micSensDb = db; (source as MicSource | null)?.setSens?.(dbToSens(db)); persistCheck(); },
   micLevel: () => source?.level() ?? 0,
-  calibrate() { void startCalibration(); },
+  calibrateLoopback() { void startCalibration('loopback'); },
+  calibrateTap() { void startCalibration('tap'); },
   resetCalibration() { resetCalibration(); },
   showReport() { openReport(); },
   recording: () => recordArmed,
@@ -343,7 +344,8 @@ async function startMic(): Promise<void> {
     if (cs.micChannel !== 'all' && cs.micChannel >= micChannels) cs.micChannel = 'all';
     try { micInputs = await listInputs(); if (!cs.micDevice && micInputs[0]) cs.micDevice = micInputs[0].deviceId; } catch { /* метки позже */ }
     persistCheck();
-    checkPanel.setMicStatus(`Готово. Каналов на входе: ${micChannels}.`);
+    const hintMs = s.inputLatencyHintSec() * MS;
+    checkPanel.setMicStatus(`Готово. Каналов: ${micChannels}. Задержка входа по данным карты: ${hintMs > 0 ? hintMs.toFixed(0) + ' мс' : 'не сообщается, использую оценку'}.`);
     checkPanel.refresh();
   } catch (e) {
     source = null;
@@ -386,8 +388,13 @@ function autoBaselineSec(): number {
 function inputKey(): string { return checkMode === 'mic' ? `mic:${cs.micDevice}:${cs.micChannel}` : 'button'; }
 
 // ── Калибровка ──
+type CalibMode = 'loopback' | 'tap';
 let calibToken = 0;
-async function startCalibration(): Promise<void> {
+// loopback — игрок молчит, клик попадает на вход (лупбэк карты, патч-кабель out→in,
+//   колонки/микрофон); меряем приход самого клика → round-trip, не зависит от игры.
+// tap — игрок стучит ровные четверти (для DI без маршрутизации клика на вход);
+//   честно включает собственный сдвиг игрока (тянешь/спешишь).
+async function startCalibration(mode: CalibMode): Promise<void> {
   if (checkMode === 'off') { alert('Сначала выберите источник проверки (Кнопка или Микрофон).'); return; }
   if (engine.playing) engine.stop();
   stopPlayheads();
@@ -397,34 +404,44 @@ async function startCalibration(): Promise<void> {
   await engine.play();
   roll.startPlayhead(); toolbar.refresh();
   const barSec = barSeconds(pattern.meter, pattern.bpm);
-  const countInMs = LATENCY.CALIB_COUNTIN_BARS * barSec * MS;
+  const settleMs = LATENCY.CALIB_COUNTIN_BARS * barSec * MS;
   const measureMs = LATENCY.CALIB_BARS_DEFAULT * barSec * MS;
-  chainPanel.setStatus(`Калибровка по клику: НЕ играйте — даю клику зазвучать в микрофоне…`);
+  chainPanel.setStatus(mode === 'loopback'
+    ? `Калибровка по клику: НЕ играйте — клик должен попадать на ВХОД (лупбэк карты / кабель out→in / колонки у микрофона)…`
+    : `Калибровка по ударам: отсчёт ${LATENCY.CALIB_COUNTIN_BARS} такта, затем стучите ровные четверти…`);
   window.setTimeout(() => {
     if (token !== calibToken || !engine.playing) return;
     calibBuf = []; calibrating = true;
-    chainPanel.setStatus(`Калибровка по клику: слушаю клик в микрофоне ${LATENCY.CALIB_BARS_DEFAULT} такта…`);
+    chainPanel.setStatus(mode === 'loopback'
+      ? `Калибровка по клику: слушаю клик на входе ${LATENCY.CALIB_BARS_DEFAULT} такта…`
+      : `Калибровка по ударам: считаю — ровные четверти ${LATENCY.CALIB_BARS_DEFAULT} такта…`);
     window.setTimeout(() => {
       if (token !== calibToken) return;
       calibrating = false;
       const beats = engine.endCalib();
       engine.stop(); stopPlayheads(); toolbar.refresh();
-      finishCalibration(beats);
+      finishCalibration(mode, beats);
     }, measureMs);
-  }, countInMs);
+  }, settleMs);
 }
-function finishCalibration(beats: number[]): void {
+function finishCalibration(mode: CalibMode, beats: number[]): void {
   const heard = calibBuf.length;
   const c = computeOffsetFromBeats(calibBuf, beats, engine.outputLatencySec());
-  if (c.n < LATENCY.CALIB_MIN_HITS || heard < beats.length * LATENCY.CALIB_LOOPBACK_MINFRAC) {
-    chainPanel.setStatus(`Калибровка: клик почти не слышен в микрофоне (${heard}/${beats.length}). Нужен мониторинг/колонки рядом с микрофоном. Пока действует авто-оценка ${(autoBaselineSec() * MS).toFixed(0)} мс.`);
+  if (c.n < LATENCY.CALIB_MIN_HITS) {
+    chainPanel.setStatus(mode === 'loopback'
+      ? `Калибровка по клику: клик не слышен на входе (${heard}/${beats.length}). Включите лупбэк карты, патч-кабель out→in, или колонки/микрофон. Пока авто-оценка ${(autoBaselineSec() * MS).toFixed(0)} мс.`
+      : `Калибровка по ударам: мало ударов (${c.n}). Стучите ровнее и громче.`);
     return;
+  }
+  if (mode === 'loopback' && heard < beats.length * LATENCY.CALIB_LOOPBACK_MINFRAC) {
+    chainPanel.setStatus(`Калибровка по клику: клик слышен слабо (${heard}/${beats.length}) — проверьте маршрут/громкость. Авто-оценка ${(autoBaselineSec() * MS).toFixed(0)} мс.`); return;
   }
   if (Math.abs(c.offsetSec) * MS > LATENCY.CALIB_MAX_MS) {
     chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(0)} мс вне нормы (±${LATENCY.CALIB_MAX_MS} мс) — не сохранено.`); return;
   }
   calibOffsets[inputKey()] = c.offsetSec; persistCalib();
-  chainPanel.setStatus(`Калибровка по клику: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n} кликов)`);
+  const tag = mode === 'loopback' ? 'по клику' : 'по ударам (вкл. твой сдвиг)';
+  chainPanel.setStatus(`Калибровка ${tag}: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n})`);
 }
 function resetCalibration(): void {
   calibToken += 1; calibrating = false;
