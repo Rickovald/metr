@@ -88,6 +88,12 @@ export class MicSource implements HitSource {
     }
   }
 
+  /** Подсказка задержки входного тракта (сек), если браузер её даёт (MediaTrackSettings.latency). */
+  inputLatencyHintSec(): number {
+    const t = this.stream?.getAudioTracks()[0];
+    const lat = (t?.getSettings() as { latency?: number } | undefined)?.latency;
+    return typeof lat === 'number' && lat > 0 && lat < 1 ? lat : 0;
+  }
   setSens(sens: number): void { this.sens = sens; this.node?.port.postMessage({ sens }); }
   setRefractory(ms: number): void { this.node?.port.postMessage({ refractoryMs: ms }); }
 

@@ -376,7 +376,13 @@ function onSourceHit(h: PlayerHit): void {
   hadResults = true;
   engine.onPlayerHit(h.time + calibOffset(), h.peakDb);
 }
-function calibOffset(): number { return calibOffsets[inputKey()] ?? 0; }
+function calibOffset(): number { const v = calibOffsets[inputKey()]; return v !== undefined ? v : autoBaselineSec(); }
+// Авто-база (player-independent): задержка входного тракта из API + детерминированная задержка детектора.
+function autoBaselineSec(): number {
+  if (checkMode !== 'mic') return 0;
+  const hint = source instanceof MicSource ? source.inputLatencyHintSec() : 0;
+  return -(hint + LATENCY.AUTO_DSP_MS / MS);
+}
 function inputKey(): string { return checkMode === 'mic' ? `mic:${cs.micDevice}:${cs.micChannel}` : 'button'; }
 
 // ── Калибровка ──
@@ -393,11 +399,11 @@ async function startCalibration(): Promise<void> {
   const barSec = barSeconds(pattern.meter, pattern.bpm);
   const countInMs = LATENCY.CALIB_COUNTIN_BARS * barSec * MS;
   const measureMs = LATENCY.CALIB_BARS_DEFAULT * barSec * MS;
-  chainPanel.setStatus(`Калибровка: отсчёт ${LATENCY.CALIB_COUNTIN_BARS} такта — вступайте ровными четвертями…`);
+  chainPanel.setStatus(`Калибровка по клику: НЕ играйте — даю клику зазвучать в микрофоне…`);
   window.setTimeout(() => {
     if (token !== calibToken || !engine.playing) return;
     calibBuf = []; calibrating = true;
-    chainPanel.setStatus(`Калибровка: считаю — ровные четверти ${LATENCY.CALIB_BARS_DEFAULT} такта…`);
+    chainPanel.setStatus(`Калибровка по клику: слушаю клик в микрофоне ${LATENCY.CALIB_BARS_DEFAULT} такта…`);
     window.setTimeout(() => {
       if (token !== calibToken) return;
       calibrating = false;
@@ -408,17 +414,23 @@ async function startCalibration(): Promise<void> {
   }, countInMs);
 }
 function finishCalibration(beats: number[]): void {
+  const heard = calibBuf.length;
   const c = computeOffsetFromBeats(calibBuf, beats, engine.outputLatencySec());
-  if (c.n < LATENCY.CALIB_MIN_HITS) { chainPanel.setStatus(`Калибровка: мало ударов (${c.n}) — не сохранено. Стучите ровнее и громче.`); return; }
-  if (Math.abs(c.offsetSec) * MS > LATENCY.CALIB_MAX_MS) { chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(0)} мс вне нормы (±${LATENCY.CALIB_MAX_MS} мс) — не сохранено.`); return; }
+  if (c.n < LATENCY.CALIB_MIN_HITS || heard < beats.length * LATENCY.CALIB_LOOPBACK_MINFRAC) {
+    chainPanel.setStatus(`Калибровка: клик почти не слышен в микрофоне (${heard}/${beats.length}). Нужен мониторинг/колонки рядом с микрофоном. Пока действует авто-оценка ${(autoBaselineSec() * MS).toFixed(0)} мс.`);
+    return;
+  }
+  if (Math.abs(c.offsetSec) * MS > LATENCY.CALIB_MAX_MS) {
+    chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(0)} мс вне нормы (±${LATENCY.CALIB_MAX_MS} мс) — не сохранено.`); return;
+  }
   calibOffsets[inputKey()] = c.offsetSec; persistCalib();
-  chainPanel.setStatus(`Калибровка: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n} ударов)`);
+  chainPanel.setStatus(`Калибровка по клику: сдвиг ${(c.offsetSec * MS).toFixed(1)} мс, разброс ${c.spreadMs.toFixed(1)} мс (${c.n} кликов)`);
 }
 function resetCalibration(): void {
   calibToken += 1; calibrating = false;
   delete calibOffsets[inputKey()]; persistCalib();
   if (engine.playing) { engine.stop(); stopPlayheads(); toolbar.refresh(); }
-  chainPanel.setStatus('Калибровка сброшена — сдвиг 0');
+  chainPanel.setStatus(`Калибровка сброшена — действует авто-оценка ${(autoBaselineSec() * MS).toFixed(0)} мс`);
 }
 
 // ── Запись для анализа и пост-сессионный разбор ──
