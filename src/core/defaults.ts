@@ -2290,3 +2290,25 @@ export function buildDefaults(): DefaultLibrary {
   }
   return { chains, targets, click };
 }
+
+function unionIds(a: string[], b: string[]): string[] {
+  const out = a.slice();
+  for (const x of b) if (!out.includes(x)) out.push(x);
+  return out;
+}
+
+/**
+ * Перенести стандартные имя и теги дефолтов на уже существующие цепочки/цели
+ * (сопоставление по id). Имя перезаписывается, теги объединяются (не теряем
+ * то, что пользователь добавил сам). Возвращает true, если что-то совпало.
+ * Чистая функция: мутирует переданные объекты, хранилищем не занимается.
+ */
+export function applyDefaultMeta(chains: Chain[], targets: Target[]): boolean {
+  const def = buildDefaults();
+  const dc = new Map(def.chains.map((c) => [c.id, c] as const));
+  const dt = new Map(def.targets.map((t) => [t.id, t] as const));
+  let touched = false;
+  for (const c of chains) { const d = dc.get(c.id); if (d) { c.name = d.name; c.tags = unionIds(c.tags, d.tags); touched = true; } }
+  for (const t of targets) { const d = dt.get(t.id); if (d) { t.name = d.name; t.tags = unionIds(t.tags, d.tags); touched = true; } }
+  return touched;
+}

@@ -33,6 +33,8 @@ export interface ChainHost {
   deleteTag(id: string): void;
   chainFilter(): string | null;
   setChainFilter(id: string | null): void;
+  activeTargetId(): string;
+  focusTarget(id: string): void;
 }
 
 export function createChainPanel(container: HTMLElement, host: ChainHost) {
@@ -109,7 +111,12 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
     }
     sel.value = segTargetId;
     const barsInput = el('input', { type: 'number', class: 'meter-num', min: 1, value: String(bars), onchange: (e) => host.setSegmentBars(i, Math.max(1, Math.floor(Number((e.target as HTMLInputElement).value)))) });
-    return el('div', { class: 'seg-row' }, [
+    const active = segTargetId === host.activeTargetId();
+    return el('div', {
+      class: active ? 'seg-row active' : 'seg-row',
+      title: 'Клик по строке — показать цель на сетке',
+      onclick: (e) => { if ((e.target as HTMLElement).closest('select, input, button')) return; host.focusTarget(segTargetId); },
+    }, [
       el('span', { class: 'seg-idx' }, [String(i + 1)]),
       sel,
       barsInput, el('span', { class: 'muted' }, ['тактов']),
@@ -124,7 +131,9 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
     tagBar.refresh();
     if (document.activeElement !== nameInput) nameInput.value = c.name;
     clear(selector);
-    for (const x of host.chainList()) {
+    const clist = host.chainList();
+    if (!clist.some((x) => x.id === c.id)) clist.unshift({ id: c.id, name: c.name });
+    for (const x of clist) {
       const opt = el('option', { value: x.id }, [x.name || '(без имени)']);
       if (x.id === c.id) opt.setAttribute('selected', '');
       selector.append(opt);

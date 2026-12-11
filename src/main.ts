@@ -12,7 +12,7 @@ import {
 } from './core/io';
 import { type Chain, type TempoPlan, defaultChain } from './core/chain';
 import { parseTagDefs, makeTagId, type TagDef } from './core/tags';
-import { buildDefaults } from './core/defaults';
+import { buildDefaults, applyDefaultMeta } from './core/defaults';
 import { computeOffsetFromBeats } from './core/calibration';
 import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
@@ -67,6 +67,7 @@ if (!chains.length) chains = [defaultChain(uid('c'))];
 if (!targets.length) targets = [makeTarget('Цель 1')];
 if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
 if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id;
+migrateDefaultMeta(); // одноразово: имена/теги дефолтов на уже сохранённых целях и цепочках
 
 // проверка
 const DB_PER_DECADE = 20;
@@ -174,6 +175,8 @@ const editor = createTargetEditor(editorBox, {
 const chainPanel = createChainPanel(chainBox, {
   chain: () => curChain(),
   targetList: () => targets.map((t) => ({ id: t.id, name: t.name })),
+  activeTargetId: () => uiState.currentTargetId,
+  focusTarget(id) { if (byId(id)) { uiState.currentTargetId = id; persistUi(); editor.refresh(); chainPanel.refresh(); } },
   addSegment() { curChain().segments.push({ target: curTarget().id, bars: CHAIN.SEG_BARS_DEFAULT }); persistChains(); chainPanel.refresh(); },
   removeSegment(i) { curChain().segments.splice(i, 1); persistChains(); chainPanel.refresh(); },
   moveSegment(i, dir) { const a = curChain().segments; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j]!, a[i]!]; persistChains(); chainPanel.refresh(); },
@@ -616,6 +619,13 @@ function deleteTagDef(id: string): void {
 function persistCheck(): void { saveJson('metr.check', cs); }
 function persistCalib(): void { saveJson('metr.calib2', calibOffsets); }
 
+/** Одноразово переносит стандартные имена и теги дефолтов на уже сохранённые цели/цепочки (по id). */
+function migrateDefaultMeta(): void {
+  const VER = 1;
+  if ((loadJson<number>('metr.seedmeta') ?? 0) >= VER) return;
+  if (applyDefaultMeta(chains, targets)) { persistChains(); persistTargets(); }
+  saveJson('metr.seedmeta', VER);
+}
 function loadInitialPattern(): Pattern { const raw = loadCurrent(); if (raw) { const res = parseClick(raw); if (res.ok) return res.pattern; } return defaultPattern(); }
 function loadTargets(): Target[] { const arr = loadJson<unknown[]>('metr.targets'); if (!Array.isArray(arr)) return []; const out: Target[] = []; for (const raw of arr) { const r = parseTarget(raw); if (r.ok) out.push(r.target); } return out; }
 function loadChainsAndMigrate(): Chain[] {

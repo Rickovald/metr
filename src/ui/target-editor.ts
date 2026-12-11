@@ -85,7 +85,9 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
   function refresh(): void {
     const t = host.currentTarget();
     clear(selector);
-    for (const x of host.targetList()) {
+    const tlist = host.targetList();
+    if (!tlist.some((x) => x.id === t.id)) tlist.unshift(t);
+    for (const x of tlist) {
       const opt = el('option', { value: x.id }, [x.name || '(без имени)']);
       if (x.id === t.id) opt.setAttribute('selected', '');
       selector.append(opt);

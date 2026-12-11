@@ -25,7 +25,7 @@ export function createTagBar(host: TagBarHost): { element: HTMLElement; refresh:
   function setOpen(v: boolean): void { open = v; menu.style.display = v ? '' : 'none'; if (v) buildMenu(); }
   addBtn.addEventListener('click', (e) => { e.stopPropagation(); setOpen(!open); });
   menu.addEventListener('click', (e) => e.stopPropagation());
-  document.addEventListener('click', () => { if (open) setOpen(false); });
+  document.addEventListener('click', (e) => { if (open && !element.contains(e.target as Node)) setOpen(false); });
 
   let pickColor: string = TAG_PALETTE[0]!;
   function buildMenu(): void {

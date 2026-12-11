@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { buildDefaults, DEFAULT_CHAIN_FILES } from './defaults';
+import { buildDefaults, DEFAULT_CHAIN_FILES, applyDefaultMeta } from './defaults';
 import { DEFAULT_TAGS } from './tags';
+import { defaultChain, type Chain } from './chain';
+import { defaultPattern } from './pattern';
+import type { Target } from './io';
 
 describe('встроенные дефолты', () => {
   const { chains, targets, click } = buildDefaults();
@@ -54,5 +57,46 @@ describe('встроенные дефолты', () => {
 
   it('у каждой цели ноты только на дорожке voice 0', () => {
     for (const t of targets) for (const n of t.pattern.notes) expect(n.voice).toBe(0);
+  });
+});
+
+
+describe('applyDefaultMeta — миграция на существующие данные', () => {
+  const mkTarget = (id: string, name: string, tags: string[]): Target => ({ id, name, pattern: defaultPattern(), tags });
+  const mkChain = (id: string, name: string, tags: string[]): Chain => { const c = defaultChain(id); c.name = name; c.tags = tags; return c; };
+
+  it('проставляет имя и теги по id, объединяя пользовательские теги', () => {
+    const targets = [
+      mkTarget('t-mx7ip61k-1', '16 open', []),
+      mkTarget('t-mx35498t-1', 'Четверти closed', ['tag-custom']),
+      mkTarget('t-other', 'Моё', ['x']),
+    ];
+    const chains = [mkChain('c-mxp1y0-1', 'старое имя', [])];
+    expect(applyDefaultMeta(chains, targets)).toBe(true);
+
+    const t1 = targets.find((t) => t.id === 't-mx7ip61k-1')!;
+    expect(t1.name).toBe('16-е');
+    expect(t1.tags).toContain('tag-warmup');
+    expect(t1.tags).toContain('tag-technique');
+
+    const t2 = targets.find((t) => t.id === 't-mx35498t-1')!;
+    expect(t2.name).toBe('4-е');
+    expect(t2.tags).toContain('tag-custom'); // пользовательский тег сохранён
+    expect(t2.tags).toContain('tag-warmup');
+
+    const t3 = targets.find((t) => t.id === 't-other')!;
+    expect(t3.name).toBe('Моё');            // чужую цель не трогаем
+    expect(t3.tags).toEqual(['x']);
+
+    expect(chains[0]!.name).toBe('16-е с пропусками');
+    expect(chains[0]!.tags).toEqual(['tag-technique', 'tag-coord']);
+  });
+
+  it('нет совпадений по id → false, данные не тронуты', () => {
+    const targets = [mkTarget('t-zzz', 'X', [])];
+    const chains = [mkChain('c-zzz', 'Y', [])];
+    expect(applyDefaultMeta(chains, targets)).toBe(false);
+    expect(targets[0]!.name).toBe('X');
+    expect(chains[0]!.name).toBe('Y');
   });
 });
