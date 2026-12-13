@@ -2,6 +2,8 @@
   --bg: #0f141b; --panel: #161e28; --panel2: #1b2531; --line: #2a3340;
   --text: #dfe7f0; --muted: #8296aa; --accent: #ffc40c; --accent2: #2d6cdf;
   --bad: #ff5a3c;
+  --ctl-h: 34px; /* единая высота интерактивных контролов */
+  color-scheme: dark; /* нативные спиннеры/скроллы/контролы — в тёмной теме */
 }
 * { box-sizing: border-box; }
 body {
@@ -22,7 +24,8 @@ label { color: var(--muted); font-size: 11px; letter-spacing: .6px; text-transfo
 
 .btn {
   background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-  border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px;
+  border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px;
+  min-height: var(--ctl-h); display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 }
 .btn:hover { border-color: #3a4656; }
 .btn-primary { background: var(--accent); color: #1a1205; border-color: transparent; font-weight: 600; min-width: 108px; }
@@ -33,13 +36,15 @@ label { color: var(--muted); font-size: 11px; letter-spacing: .6px; text-transfo
 .seg-btn {
   background: var(--panel2); color: var(--text); border: 1px solid var(--line);
   border-radius: 7px; padding: 6px 11px; cursor: pointer; font-size: 13px;
+  min-height: var(--ctl-h); display: inline-flex; align-items: center; justify-content: center;
 }
 .seg-btn.active { background: var(--accent); color: #1a1205; border-color: transparent; font-weight: 600; }
 
 input[type="number"], input[type="text"] {
   background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-  border-radius: 7px; padding: 6px 8px; font-size: 13px;
+  border-radius: 7px; padding: 6px 8px; font-size: 13px; height: var(--ctl-h);
 }
+input[type="number"]:focus-visible, input[type="text"]:focus-visible { outline: none; border-color: var(--accent2); }
 .bpm-num { width: 64px; }
 .meter-num { width: 54px; }
 .preset-name { width: 160px; }
@@ -160,7 +165,7 @@ input[type="range"] { accent-color: var(--accent); }
 /* ── UI-kit: дропдауны, скроллы, чекбоксы (единый стиль) ── */
 .ui-select { position: relative; display: inline-flex; vertical-align: middle; }
 .ui-select-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 120px; max-width: 260px;
-  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; min-height: var(--ctl-h); font-size: 13px; cursor: pointer; }
 .ui-select-btn:hover { border-color: #3a4656; }
 .ui-select.open .ui-select-btn { border-color: var(--accent2); }
 .ui-select-cur { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -191,6 +196,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent2); outlin
 
 /* ── Мобильный формат (≤640px) ── */
 @media (max-width: 640px) {
+  :root { --ctl-h: 40px; }
   .app-header { padding: 10px 12px 0; }
   .app-header h1 { font-size: 18px; }
   .app-header .sub { display: block; margin: 2px 0 0; }

@@ -36,7 +36,7 @@ export function createToolbar(container: HTMLElement, host: ToolbarHost) {
   });
   const bpmNum = el('input', {
     type: 'number', class: 'bpm-num',
-    min: TIMING.BPM_MIN, max: TIMING.BPM_MAX, step: '0.1',
+    min: TIMING.BPM_MIN, max: TIMING.BPM_MAX, step: 1,
     onchange: (e) => host.setBpm(Number((e.target as HTMLInputElement).value)),
   });
   const tapBtn = el('button', { class: 'btn', onclick: () => doTap() }, ['Tap']);
@@ -93,7 +93,7 @@ export function createToolbar(container: HTMLElement, host: ToolbarHost) {
       for (let i = 1; i < taps.length; i++) sum += taps[i]! - taps[i - 1]!;
       const avg = sum / (taps.length - 1);
       const MS_PER_MIN = 60000;
-      const bpm = Math.round((MS_PER_MIN / avg) * 10) / 10;
+      const bpm = Math.round(MS_PER_MIN / avg);
       host.setBpm(bpm);
     }
   }

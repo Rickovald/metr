@@ -122,7 +122,7 @@ const toolbar = createToolbar(tbEl, {
   getPattern: () => pattern,
   isPlaying: () => engine.playing,
   togglePlay,
-  setBpm(bpm) { pattern.bpm = clampBpm(bpm); engine.setBpm(pattern.bpm); toolbar.refresh(); autosave(); },
+  setBpm(bpm) { pattern.bpm = Math.round(clampBpm(bpm)); engine.setBpm(pattern.bpm); toolbar.refresh(); autosave(); },
   setMeter(num, den: Denominator) { pattern.meter = { num, den }; pattern.notes = clampNotesToBar(pattern.notes, pattern.meter); engine.refresh(); syncRoll(); toolbar.refresh(); autosave(); },
   setGrid(duration: GridDuration, triplet) { pattern.grid = { duration, triplet }; syncRoll(); toolbar.refresh(); autosave(); },
   setMaster(frac) { engine.setMaster(frac); autosave(); },
