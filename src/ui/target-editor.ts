@@ -7,6 +7,7 @@ import type { Denominator } from '../core/time';
 import { createRoll } from './roll';
 import { createGridControls } from './grid-controls';
 import { createTagBar } from './tag-ui';
+import { createSelect } from './controls';
 import type { TagDef } from '../core/tags';
 
 const PCT = 100;
@@ -22,6 +23,7 @@ export interface TargetEditorHost {
   setTargetGrid(duration: GridDuration, triplet: boolean): void;
   exportTarget(): void;
   importTarget(): void;
+  restoreDefaults(): void;
   onTargetEdit(notes: Note[]): void;
   targetDefaultLevel(): number;
   setTargetDefaultLevel(level: number): void;
@@ -43,7 +45,7 @@ export interface TargetEditorHost {
 }
 
 export function createTargetEditor(container: HTMLElement, host: TargetEditorHost) {
-  const selector = el('select', { class: 'diag-select', onchange: (e) => host.selectTarget((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
+  const selector = createSelect({ className: 'target-select', title: 'Выбор цели', onChange: (v) => host.selectTarget(v) });
   const nameInput = el('input', { type: 'text', class: 'preset-name', placeholder: 'имя цели', onchange: (e) => host.renameTarget((e.target as HTMLInputElement).value) });
 
   const guideChk = el('input', { type: 'checkbox', onchange: (e) => host.setGuide((e.target as HTMLInputElement).checked, host.guideVol()) }) as HTMLInputElement;
@@ -52,11 +54,12 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
 
   const previewBtn = el('button', { class: 'btn btn-play', title: 'Прослушать цель (клик + гайд, один такт по кругу)', onclick: () => host.previewTarget() }, ['▶ Прослушать']) as HTMLButtonElement;
   const head = el('div', { class: 'tb-row' }, [
-    el('label', {}, ['ЦЕЛЬ']), selector, nameInput, previewBtn,
+    el('label', {}, ['ЦЕЛЬ']), selector.element, nameInput, previewBtn,
     el('button', { class: 'btn', onclick: () => host.newTarget() }, ['+ новая']),
     el('button', { class: 'btn btn-x', title: 'Удалить цель', onclick: () => host.deleteTarget(host.currentTarget().id) }, ['×']),
     el('button', { class: 'btn', onclick: () => host.exportTarget() }, ['Экспорт']),
     el('button', { class: 'btn', onclick: () => host.importTarget() }, ['Импорт']),
+    el('button', { class: 'btn', title: 'Вернуть встроенные цели (ваши не затронутся)', onclick: () => { if (confirm('Восстановить встроенные цели?\nВаши собственные не затронутся; изменённые встроенные вернутся к исходным.')) host.restoreDefaults(); } }, ['↺ цели']),
     el('span', { class: 'tb-group' }, [el('label', {}, ['GUIDE']), guideChk, guideVol, guideModeWrap]),
   ]);
 
@@ -84,15 +87,9 @@ export function createTargetEditor(container: HTMLElement, host: TargetEditorHos
 
   function refresh(): void {
     const t = host.currentTarget();
-    clear(selector);
     const tlist = host.targetList();
     if (!tlist.some((x) => x.id === t.id)) tlist.unshift(t);
-    for (const x of tlist) {
-      const opt = el('option', { value: x.id }, [x.name || '(без имени)']);
-      if (x.id === t.id) opt.setAttribute('selected', '');
-      selector.append(opt);
-    }
-    selector.value = t.id;
+    selector.set(tlist.map((x) => ({ value: x.id, label: x.name || '(без имени)' })), t.id);
     if (document.activeElement !== nameInput) nameInput.value = t.name;
     guideChk.checked = host.guideOn();
     guideVol.value = String(Math.round(host.guideVol() * PCT));

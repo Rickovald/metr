@@ -1,5 +1,6 @@
 /** Панель проверки попадания: режим, строгость, выбор источника (кнопка/микрофон), калибровка, отчёт. */
 import { el, clear } from './dom';
+import { createSelect } from './controls';
 import { presets } from '../core/strictness';
 import type { InputDevice, ChannelSel } from '../audio/input/mic';
 
@@ -37,8 +38,7 @@ const SENS_DB_MIN = -12, SENS_DB_MAX = 12, SENS_DB_STEP = 0.5, SENS_NUM_STEP = 0
 
 export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   const modeWrap = el('span', { class: 'seg' });
-  const strictSel = el('select', { class: 'diag-select', onchange: (e) => host.setStrictness(Number((e.target as HTMLSelectElement).value)) }) as HTMLSelectElement;
-  presets().forEach((p, i) => strictSel.append(el('option', { value: i }, [p.name])));
+  const strictSel = createSelect({ className: 'strict-select', title: 'Строгость', onChange: (v) => host.setStrictness(Number(v)) });
   const rtChk = el('input', { type: 'checkbox', onchange: () => host.setRealtime(rtChk.checked) }) as HTMLInputElement;
   const dynChk = el('input', { type: 'checkbox', onchange: () => host.setDyn(dynChk.checked) }) as HTMLInputElement;
   const calibClickBtn = el('button', { class: 'btn', title: 'По клику: клик должен попадать на вход (лупбэк карты / кабель out→in / колонки у микрофона), вы молчите — не зависит от игры', onclick: () => host.calibrateLoopback() }, ['клик']);
@@ -48,7 +48,7 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
 
   const row = el('div', { class: 'tb-row' }, [
     el('label', {}, ['ПРОВЕРКА']), modeWrap,
-    el('span', { class: 'tb-group' }, [el('label', {}, ['СТРОГОСТЬ']), strictSel]),
+    el('span', { class: 'tb-group' }, [el('label', {}, ['СТРОГОСТЬ']), strictSel.element]),
     el('label', { class: 'inline-chk' }, [rtChk, el('span', {}, [' реалтайм-метки'])]),
     el('label', { class: 'inline-chk' }, [dynChk, el('span', {}, [' динамика'])]),
     el('span', { class: 'tb-group' }, [el('label', {}, ['КАЛИБРОВКА']), calibClickBtn, calibTapBtn, calibResetBtn]),
@@ -63,9 +63,9 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
   const buttonArea = el('div', { class: 'check-area' }, [tapButton]);
 
   // Микрофон
-  const deviceSel = el('select', { class: 'diag-select', onchange: (e) => host.setMicDevice((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
+  const deviceSel = createSelect({ className: 'dev-select', title: 'Вход', onChange: (v) => host.setMicDevice(v) });
   const refreshBtn = el('button', { class: 'btn', onclick: () => host.refreshInputs() }, ['Обновить']);
-  const channelSel = el('select', { class: 'diag-select', onchange: (e) => { const v = (e.target as HTMLSelectElement).value; host.setMicChannel(v === 'all' ? 'all' : Number(v)); } }) as HTMLSelectElement;
+  const channelSel = createSelect({ className: 'chan-select', title: 'Канал', onChange: (v) => host.setMicChannel(v === 'all' ? 'all' : Number(v)) });
   const sens = el('input', { type: 'range', class: 'master-range', min: SENS_DB_MIN, max: SENS_DB_MAX, step: SENS_DB_STEP,
     oninput: (e) => { const v = Number((e.target as HTMLInputElement).value); sensNum.value = String(v); host.setMicSensDb(v); } }) as HTMLInputElement;
   const sensNum = el('input', { type: 'number', class: 'db-input', min: SENS_DB_MIN, max: SENS_DB_MAX, step: SENS_NUM_STEP,
@@ -78,8 +78,8 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     el('div', { class: 'plashka' }, ['🎧 Играйте в наушниках, лучше через аудиокарту по кабелю — клик из колонок даёт ложные удары.']),
     micStatus,
     el('div', { class: 'tb-row' }, [
-      el('span', { class: 'tb-group' }, [el('label', {}, ['ВХОД']), deviceSel, refreshBtn]),
-      el('span', { class: 'tb-group' }, [el('label', {}, ['КАНАЛ']), channelSel]),
+      el('span', { class: 'tb-group' }, [el('label', {}, ['ВХОД']), deviceSel.element, refreshBtn]),
+      el('span', { class: 'tb-group' }, [el('label', {}, ['КАНАЛ']), channelSel.element]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['ЧУВСТВ.']), sens, sensNum, el('span', { class: 'unit' }, ['дБ'])]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['УРОВЕНЬ']), el('div', { class: 'level-meter' }, [levelBar])]),
       el('span', { class: 'tb-group' }, [el('label', {}, ['АТАК ПОЙМАНО']), onsetCount]),
@@ -98,29 +98,22 @@ export function createCheckPanel(container: HTMLElement, host: CheckHost) {
     const m = host.mode();
     clear(modeWrap);
     modeWrap.append(segBtn('Выкл', 'off'), segBtn('Кнопка', 'button'), segBtn('Микрофон', 'mic'));
-    strictSel.value = String(host.strictnessIndex());
+    strictSel.set(presets().map((p, i) => ({ value: String(i), label: p.name })), String(host.strictnessIndex()));
     rtChk.checked = host.realtime();
     dynChk.checked = host.dyn();
     buttonArea.style.display = m === 'button' ? '' : 'none';
     micArea.style.display = m === 'mic' ? '' : 'none';
     checkDbg.style.display = m === 'off' ? 'none' : '';
 
-    clear(deviceSel);
     const inputs = host.micInputs();
-    if (!inputs.length) deviceSel.append(el('option', { value: '' }, ['— нажмите «Обновить» —']));
-    for (const d of inputs) {
-      const opt = el('option', { value: d.deviceId }, [d.label]);
-      if (d.deviceId === host.micDevice()) opt.setAttribute('selected', '');
-      deviceSel.append(opt);
-    }
-    deviceSel.value = host.micDevice();
+    const devOpts = inputs.length ? inputs.map((d) => ({ value: d.deviceId, label: d.label })) : [{ value: '', label: '— нажмите «Обновить» —' }];
+    deviceSel.set(devOpts, host.micDevice());
 
-    clear(channelSel);
     const ch = host.micChannels();
-    channelSel.append(el('option', { value: 'all' }, [ch > 1 ? `Все входы (${ch})` : 'Моно']));
-    for (let i = 0; i < ch; i++) channelSel.append(el('option', { value: i }, [`Вход ${i + 1}`]));
+    const chanOpts: Array<{ value: string; label: string }> = [{ value: 'all', label: ch > 1 ? `Все входы (${ch})` : 'Моно' }];
+    for (let i = 0; i < ch; i++) chanOpts.push({ value: String(i), label: `Вход ${i + 1}` });
     const cur = host.micChannel();
-    channelSel.value = cur === 'all' ? 'all' : String(cur);
+    channelSel.set(chanOpts, cur === 'all' ? 'all' : String(cur));
     { const db = host.micSensDb(); sens.value = String(db); sensNum.value = String(db); }
     recChk.checked = host.recording();
   }

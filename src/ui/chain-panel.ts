@@ -3,6 +3,7 @@ import { el, clear } from './dom';
 import { CHAIN, TIMING } from '../config/constants';
 import type { Chain, TempoPlan } from '../core/chain';
 import { createTagBar } from './tag-ui';
+import { createSelect } from './controls';
 import type { TagDef } from '../core/tags';
 
 export interface ChainHost {
@@ -39,11 +40,11 @@ export interface ChainHost {
 }
 
 export function createChainPanel(container: HTMLElement, host: ChainHost) {
-  const selector = el('select', { class: 'diag-select', onchange: (e) => host.selectChain((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
+  const selector = createSelect({ className: 'chain-select', title: 'Выбор цепочки', onChange: (v) => host.selectChain(v) });
   const nameInput = el('input', { type: 'text', class: 'preset-name', placeholder: 'имя цепочки', onchange: (e) => host.renameChain((e.target as HTMLInputElement).value) });
 
   const head = el('div', { class: 'tb-row' }, [
-    el('label', {}, ['ЦЕПОЧКА']), selector, nameInput,
+    el('label', {}, ['ЦЕПОЧКА']), selector.element, nameInput,
     el('button', { class: 'btn', onclick: () => host.newChain() }, ['+ новая']),
     el('button', { class: 'btn', title: 'Дублировать цепочку', onclick: () => host.duplicateChain() }, ['дубль']),
     el('button', { class: 'btn btn-x', title: 'Удалить цепочку', onclick: () => host.deleteChain(host.currentChainId()) }, ['×']),
@@ -105,13 +106,8 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
   }
 
   function segRow(i: number, segTargetId: string, bars: number): HTMLElement {
-    const sel = el('select', { class: 'diag-select', onchange: (e) => host.setSegmentTarget(i, (e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
-    for (const t of host.targetList()) {
-      const opt = el('option', { value: t.id }, [t.name || '(без имени)']);
-      if (t.id === segTargetId) opt.setAttribute('selected', '');
-      sel.append(opt);
-    }
-    sel.value = segTargetId;
+    const sel = createSelect({ className: 'seg-select', title: 'Цель сегмента', onChange: (v) => host.setSegmentTarget(i, v) });
+    sel.set(host.targetList().map((t) => ({ value: t.id, label: t.name || '(без имени)' })), segTargetId);
     const barsInput = el('input', { type: 'number', class: 'meter-num', min: 1, value: String(bars), onchange: (e) => host.setSegmentBars(i, Math.max(1, Math.floor(Number((e.target as HTMLInputElement).value)))) });
     const active = segTargetId === host.activeTargetId();
     return el('div', {
@@ -120,7 +116,7 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
       onclick: (e) => { if ((e.target as HTMLElement).closest('select, input, button')) return; host.focusTarget(segTargetId); },
     }, [
       el('span', { class: 'seg-idx' }, [String(i + 1)]),
-      sel,
+      sel.element,
       barsInput, el('span', { class: 'muted' }, ['тактов']),
       el('button', { class: 'btn btn-x', title: 'Выше', onclick: () => host.moveSegment(i, -1) }, ['↑']),
       el('button', { class: 'btn btn-x', title: 'Ниже', onclick: () => host.moveSegment(i, 1) }, ['↓']),
@@ -132,15 +128,9 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
     const c = host.chain();
     tagBar.refresh();
     if (document.activeElement !== nameInput) nameInput.value = c.name;
-    clear(selector);
     const clist = host.chainList();
     if (!clist.some((x) => x.id === c.id)) clist.unshift({ id: c.id, name: c.name });
-    for (const x of clist) {
-      const opt = el('option', { value: x.id }, [x.name || '(без имени)']);
-      if (x.id === c.id) opt.setAttribute('selected', '');
-      selector.append(opt);
-    }
-    selector.value = c.id;
+    selector.set(clist.map((x) => ({ value: x.id, label: x.name || '(без имени)' })), c.id);
 
     clear(segList);
     if (c.segments.length === 0) segList.append(el('div', { class: 'muted' }, ['Нет сегментов. Добавьте сегмент и выберите цель.']));

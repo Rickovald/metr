@@ -157,6 +157,38 @@ input[type="range"] { accent-color: var(--accent); }
 .tag-label-input { width: 150px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 7px; font: inherit; }
 
 
+/* ── UI-kit: дропдауны, скроллы, чекбоксы (единый стиль) ── */
+.ui-select { position: relative; display: inline-flex; vertical-align: middle; }
+.ui-select-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 120px; max-width: 260px;
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
+.ui-select-btn:hover { border-color: #3a4656; }
+.ui-select.open .ui-select-btn { border-color: var(--accent2); }
+.ui-select-cur { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-select-caret { width: 0; height: 0; flex: 0 0 auto; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--muted); transition: transform .12s; }
+.ui-select.open .ui-select-caret { transform: rotate(180deg); }
+.ui-select-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; min-width: 100%; max-width: 340px;
+  max-height: 264px; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 10px 28px rgba(0,0,0,.45); }
+.ui-opt { padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.ui-opt:hover { background: var(--panel2); }
+.ui-opt.sel { background: #1d2a3f; color: #fff; }
+
+/* единый тонкий скролл: списки, ролл, модалки, страница */
+.ui-select-pop, .roll-scroll, .modal, body { scrollbar-width: thin; scrollbar-color: #33404f transparent; }
+.ui-select-pop::-webkit-scrollbar, .roll-scroll::-webkit-scrollbar, .modal::-webkit-scrollbar, body::-webkit-scrollbar { width: 10px; height: 10px; }
+.ui-select-pop::-webkit-scrollbar-track, .roll-scroll::-webkit-scrollbar-track, .modal::-webkit-scrollbar-track, body::-webkit-scrollbar-track { background: transparent; }
+.ui-select-pop::-webkit-scrollbar-thumb, .roll-scroll::-webkit-scrollbar-thumb, .modal::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb { background: #2a3340; border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
+.ui-select-pop::-webkit-scrollbar-thumb:hover, .roll-scroll::-webkit-scrollbar-thumb:hover, .modal::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover { background: #3a4656; background-clip: content-box; }
+
+/* чекбоксы в общем стиле */
+input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; flex: 0 0 auto; vertical-align: middle;
+  border: 1px solid var(--line); border-radius: 5px; background: var(--panel2); cursor: pointer; position: relative; }
+input[type="checkbox"]:hover { border-color: #3a4656; }
+input[type="checkbox"]:checked { background: var(--accent); border-color: transparent; }
+input[type="checkbox"]:checked::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #1a1205; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+
+
 /* ── Мобильный формат (≤640px) ── */
 @media (max-width: 640px) {
   .app-header { padding: 10px 12px 0; }

@@ -2334,3 +2334,15 @@ export function restoreDefaultsInto(chains: Chain[], targets: Target[]): { chain
   }
   return { chains: nc, targets: nt };
 }
+
+
+/** «Восстановить встроенные цели»: добавить недостающие и сбросить дефолтные к исходным (по id); пользовательские не трогает. Возвращает число добавленных. */
+export function restoreDefaultTargetsInto(targets: Target[]): number {
+  const def = buildDefaults();
+  let n = 0;
+  for (const t of def.targets) {
+    const i = targets.findIndex((x) => x.id === t.id);
+    if (i >= 0) targets[i] = t; else { targets.push(t); n += 1; }
+  }
+  return n;
+}

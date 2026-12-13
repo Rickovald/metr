@@ -6,13 +6,13 @@ import {
 } from './core/pattern';
 import { clampBpm, barTicks, barSeconds, type Denominator } from './core/time';
 import {
-  serializeClick, parseClick, makePreset, type Preset,
+  serializeClick, parseClick,
   serializeTarget, parseTarget, serializeChain, parseChain, makeChainBundle, uid,
   type Target, type ChainFile,
 } from './core/io';
 import { type Chain, type TempoPlan, defaultChain } from './core/chain';
 import { parseTagDefs, makeTagId, type TagDef } from './core/tags';
-import { buildDefaults, applyDefaultMeta, restoreDefaultsInto } from './core/defaults';
+import { buildDefaults, applyDefaultMeta, restoreDefaultsInto, restoreDefaultTargetsInto } from './core/defaults';
 import { computeOffsetFromBeats } from './core/calibration';
 import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
@@ -21,7 +21,6 @@ import { TapSource } from './audio/input/tap';
 import { MicSource, listInputs, requestPermission, type InputDevice, type ChannelSel } from './audio/input/mic';
 import { createRoll } from './ui/roll';
 import { createToolbar } from './ui/toolbar';
-import { createPresets } from './ui/presets';
 import { createTargetEditor } from './ui/target-editor';
 import { createChainPanel } from './ui/chain-panel';
 import { createCheckPanel, type CheckMode } from './ui/check-panel';
@@ -29,8 +28,8 @@ import { showReportModal } from './ui/report-modal';
 import { showReviewModal, type ReviewOnset } from './ui/review-view';
 import { el } from './ui/dom';
 import {
-  saveCurrent, loadCurrent, savePresets, loadPresets,
-  saveJson, loadJson, downloadJson, downloadWav, pickJsonFile, pickJsonFiles, pickAudioFile,
+  saveCurrent, loadCurrent,
+  saveJson, loadJson, downloadJson, downloadWav, pickJsonFiles, pickAudioFile,
 } from './ui/storage';
 
 const VOICE_LABELS = ['Бип 0', 'Бип 1', 'Бип 2', 'Бип 3', 'Бип 4', 'Сэмпл'];
@@ -42,7 +41,6 @@ interface CheckState { strictnessIdx: number; realtime: boolean; dyn: boolean; m
 // ── Состояние ──
 let pattern: Pattern = loadInitialPattern();
 let lastLevel: number = LEVEL.DEFAULT;
-let presets: Preset[] = loadPresets();
 
 const uiState: UiState = loadJson<UiState>('metr.ui') ?? { targetsEnabled: false, guideOn: GUIDE.ON_DEFAULT, guideVol: GUIDE.VOL_DEFAULT, guideMode: 'all', clickSound: false, currentTargetId: '', currentChainId: '' };
 if (!uiState.guideMode) uiState.guideMode = 'all';
@@ -103,8 +101,7 @@ const tbEl = mkPanel('toolbar');
 const rollEl = mkPanel('roll');
 const toggleRow = el('div', { class: 'tb-row' });
 const targetsEl = mkPanel('targets');
-const presetEl = mkPanel('presets');
-app.append(tbEl, rollEl, toggleRow, targetsEl, presetEl);
+app.append(tbEl, rollEl, toggleRow, targetsEl);
 
 const targetsChk = el('input', { type: 'checkbox', onchange: () => setTargetsEnabled(targetsChk.checked) }) as HTMLInputElement;
 toggleRow.append(el('label', { class: 'big-toggle' }, [targetsChk, el('span', {}, [' Цели и проверка попадания'])]));
@@ -150,6 +147,11 @@ const editor = createTargetEditor(editorBox, {
   setTargetGrid(duration, triplet) { curTarget().pattern.grid = { duration, triplet }; persistTargets(); editor.refresh(); },
   exportTarget() { downloadJson(serializeTarget(curTarget()), `${slug(curTarget().name)}.target.json`); },
   importTarget() { void doImportMany(); },
+  restoreDefaults() {
+    restoreDefaultTargetsInto(targets);
+    if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
+    persistTargets(); persistUi(); editor.refresh(); chainPanel.refresh();
+  },
   onTargetEdit(notes) { curTarget().pattern.notes = notes; persistTargets(); },
   targetDefaultLevel: () => targetLevel,
   setTargetDefaultLevel(l) { targetLevel = l; },
@@ -236,15 +238,6 @@ const checkPanel = createCheckPanel(checkBox, {
   setRecording(b) { recordArmed = b; },
 });
 
-const presetsUi = createPresets(presetEl, {
-  presets: () => presets,
-  savePreset(name) { presets = presets.filter((p) => p.name !== name); presets.push(makePreset(name, pattern)); savePresets(presets); presetsUi.refresh(); },
-  loadPreset(name) { const p = presets.find((x) => x.name === name); if (p) applyClickFile(p.file); },
-  deletePreset(name) { presets = presets.filter((p) => p.name !== name); savePresets(presets); presetsUi.refresh(); },
-  exportCurrent() { downloadJson(serializeClick(pattern), 'metr-click.json'); },
-  importFile() { void doImportClick(); },
-});
-
 engine.onSegment((meta) => onSegment(meta));
 engine.onDetectorHint((ms) => { if (source instanceof MicSource) source.setRefractory(ms); });
 engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); endSession(); });
@@ -253,7 +246,7 @@ engine.onResult((r) => onCheckResult(r));
 // ── Первичная отрисовка ──
 targetsChk.checked = uiState.targetsEnabled;
 applyTargetsVisibility();
-syncRoll(); toolbar.refresh(); presetsUi.refresh(); editor.refresh(); chainPanel.refresh(); checkPanel.refresh();
+syncRoll(); toolbar.refresh(); editor.refresh(); chainPanel.refresh(); checkPanel.refresh();
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !isTextTarget(e.target)) { e.preventDefault(); togglePlay(); }
@@ -552,7 +545,6 @@ function bundle(c: Chain): ChainFile { return makeChainBundle(c, new Map(targets
 
 // ── Импорт ──
 async function doLoadSample(): Promise<void> { try { const buf = await pickAudioFile(); await engine.loadSample(buf); syncRoll(); toolbar.refresh(); } catch (e) { console.warn('Сэмпл не загружен:', e); } }
-async function doImportClick(): Promise<void> { try { const raw = await pickJsonFile(); const res = parseClick(raw); if (res.ok) applyClickFile(serializeClick(res.pattern)); else alert('Ошибки импорта:\n' + res.errors.join('\n')); } catch (e) { console.warn('Импорт отменён:', e); } }
 async function doImportMany(): Promise<void> {
   try {
     const files = await pickJsonFiles();
