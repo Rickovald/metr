@@ -5,7 +5,8 @@
  * Matcher, что и в движке, но над готовыми данными. Динамика здесь не считается
  * (для разбора важна тайминговая раскладка, а не громкость).
  */
-import { Matcher, type Expected, type Klass, type Result } from './matcher';
+import { Matcher, type Expected, type Result } from './matcher';
+import type { Klass } from './strictness';
 
 const MS = 1000;
 

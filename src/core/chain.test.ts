@@ -8,7 +8,7 @@ const seg = (target: string, bars: number) => ({ target, bars });
 function chain(partial: Partial<Chain>): Chain {
   return {
     id: 'c', name: 'c', segments: [], laps: 0,
-    countIn: { on: false, bars: 1 }, segCountIn: { on: false, bars: 1 }, tempo: null, ...partial,
+    countIn: { on: false, bars: 1 }, segCountIn: { on: false, bars: 1 }, tempo: null, tags: [], ...partial,
   };
 }
 
