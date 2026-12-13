@@ -26,6 +26,7 @@ export interface ChainHost {
   deleteChain(id: string): void;
   exportChain(): void;
   importChain(): void;
+  restoreDefaults(): void;
   allTags(): TagDef[];
   chainTags(): string[];
   toggleChainTag(id: string): void;
@@ -48,6 +49,7 @@ export function createChainPanel(container: HTMLElement, host: ChainHost) {
     el('button', { class: 'btn btn-x', title: 'Удалить цепочку', onclick: () => host.deleteChain(host.currentChainId()) }, ['×']),
     el('button', { class: 'btn', onclick: () => host.exportChain() }, ['Экспорт']),
     el('button', { class: 'btn', onclick: () => host.importChain() }, ['Импорт']),
+    el('button', { class: 'btn', title: 'Вернуть встроенные цепочки и цели (ваши собственные не затронутся)', onclick: () => { if (confirm('Восстановить встроенные цепочки и цели?\nВаши собственные пресеты не затронутся; изменённые дефолтные вернутся к исходным.')) host.restoreDefaults(); } }, ['↺ дефолты']),
   ]);
 
   const segList = el('div', { class: 'seg-list' });

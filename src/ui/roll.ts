@@ -19,9 +19,13 @@ export interface RollCallbacks {
   defaultLevel(): number;
 }
 
+const TAP_SLOP_PX = 10; // порог «тап против скролла/свайпа» на тач-экранах
+
 interface DragState {
-  voice: number; tick: number; startY: number; startLevel: number;
-  moved: boolean; created: boolean;
+  pointerType: string;
+  voice: number; tick: number;
+  startX: number; startY: number; startLevel: number;
+  existing: boolean; moved: boolean; created: boolean; canceled: boolean;
 }
 
 export function createRoll(container: HTMLElement, cb: RollCallbacks) {
@@ -192,20 +196,30 @@ export function createRoll(container: HTMLElement, cb: RollCallbacks) {
     const rect = base.getBoundingClientRect();
     const hit = hitTest(ev.clientX - rect.left, ev.clientY - rect.top);
     if (!hit) return;
-    base.setPointerCapture(ev.pointerId);
     const v = view;
+    const touch = ev.pointerType !== 'mouse';
+    const common = { pointerType: ev.pointerType, voice: hit.voice, tick: hit.tick, startX: ev.clientX, startY: ev.clientY, moved: false, canceled: false };
     if (hit.existing) {
-      drag = { voice: hit.voice, tick: hit.tick, startY: ev.clientY, startLevel: hit.existing.level, moved: false, created: false };
+      // на тач ноту не трогаем до pointerup: тап снимет, свайп уйдёт в скролл и ничего не изменит
+      if (!touch) base.setPointerCapture(ev.pointerId);
+      drag = { ...common, startLevel: hit.existing.level, existing: true, created: false };
+    } else if (touch) {
+      // пустая ячейка на тач-экране — ставим ноту только если жест окажется тапом (в pointerup)
+      drag = { ...common, startLevel: cb.defaultLevel(), existing: false, created: false };
     } else {
+      // мышь по пустой ячейке — ставим сразу и даём тянуть уровень
+      base.setPointerCapture(ev.pointerId);
       const level = cb.defaultLevel();
       cb.onEdit(putNote(v.pattern.notes, { tick: hit.tick, voice: hit.voice, level, grid: gridKey(v.pattern.grid) }));
-      drag = { voice: hit.voice, tick: hit.tick, startY: ev.clientY, startLevel: level, moved: false, created: true };
+      drag = { ...common, startLevel: level, existing: false, created: true };
       redraw();
     }
   }
 
   function onPointerMove(ev: PointerEvent): void {
     if (!drag || !view) return;
+    if (Math.abs(ev.clientX - drag.startX) + Math.abs(ev.clientY - drag.startY) >= TAP_SLOP_PX) drag.moved = true;
+    if (drag.pointerType !== 'mouse') return; // тач: уровень не тянем, вертикальный/горизонтальный свайп отдаём браузеру под скролл
     const dy = drag.startY - ev.clientY;
     if (Math.abs(dy) >= UI.DRAG_THRESHOLD_PX) drag.moved = true;
     const delta = Math.round(dy / UI.DRAG_PX_PER_LEVEL);
@@ -219,21 +233,32 @@ export function createRoll(container: HTMLElement, cb: RollCallbacks) {
   }
 
   function onPointerUp(_ev: PointerEvent): void {
-    if (!drag || !view) { drag = null; return; }
-    if (!drag.moved && !drag.created) {
-      // чистый клик по существующей ноте → снять
-      cb.onEdit(removeNote(view.pattern.notes, drag.voice, drag.tick));
+    const d = drag; drag = null;
+    if (!d || !view) return;
+    if (d.canceled) return;
+    if (d.pointerType !== 'mouse') {
+      if (d.moved) return; // это был свайп/скролл — ничего не ставим и не снимаем
+      if (d.existing) cb.onEdit(removeNote(view.pattern.notes, d.voice, d.tick));
+      else cb.onEdit(putNote(view.pattern.notes, { tick: d.tick, voice: d.voice, level: cb.defaultLevel(), grid: gridKey(view.pattern.grid) }));
+      redraw();
+      return;
+    }
+    // мышь
+    if (!d.moved && !d.created) {
+      cb.onEdit(removeNote(view.pattern.notes, d.voice, d.tick));
       redraw();
     } else {
-      const cur = findNote(view.pattern.notes, drag.voice, drag.tick);
+      const cur = findNote(view.pattern.notes, d.voice, d.tick);
       if (cur) cb.onLevelDefault(cur.level);
     }
-    drag = null;
   }
+
+  function onPointerCancel(): void { drag = null; } // браузер забрал жест под скролл — ничего не редактируем
 
   base.addEventListener('pointerdown', onPointerDown);
   base.addEventListener('pointermove', onPointerMove);
   base.addEventListener('pointerup', onPointerUp);
+  base.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('resize', () => redraw());
 
   function addMark(tickInBar: number, color: string, side: string): void {

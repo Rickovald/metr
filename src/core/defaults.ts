@@ -2312,3 +2312,25 @@ export function applyDefaultMeta(chains: Chain[], targets: Target[]): boolean {
   for (const t of targets) { const d = dt.get(t.id); if (d) { t.name = d.name; t.tags = unionIds(t.tags, d.tags); touched = true; } }
   return touched;
 }
+
+
+/**
+ * «Восстановить дефолты»: вернуть встроенные цепочки/цели в библиотеку.
+ * Недостающие (по id) — добавляются, уже существующие дефолтные — сбрасываются
+ * к исходному виду. Пользовательские (с другими id) не трогаются.
+ * Чистая функция: мутирует переданные массивы, возвращает число ДОБАВЛЕННЫХ.
+ */
+export function restoreDefaultsInto(chains: Chain[], targets: Target[]): { chains: number; targets: number } {
+  const def = buildDefaults();
+  let nc = 0;
+  let nt = 0;
+  for (const t of def.targets) {
+    const i = targets.findIndex((x) => x.id === t.id);
+    if (i >= 0) targets[i] = t; else { targets.push(t); nt += 1; }
+  }
+  for (const c of def.chains) {
+    const i = chains.findIndex((x) => x.id === c.id);
+    if (i >= 0) chains[i] = c; else { chains.push(c); nc += 1; }
+  }
+  return { chains: nc, targets: nt };
+}

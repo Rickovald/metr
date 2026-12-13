@@ -12,7 +12,7 @@ import {
 } from './core/io';
 import { type Chain, type TempoPlan, defaultChain } from './core/chain';
 import { parseTagDefs, makeTagId, type TagDef } from './core/tags';
-import { buildDefaults, applyDefaultMeta } from './core/defaults';
+import { buildDefaults, applyDefaultMeta, restoreDefaultsInto } from './core/defaults';
 import { computeOffsetFromBeats } from './core/calibration';
 import type { Result } from './core/matcher';
 import { Engine, type SegMeta } from './audio/engine';
@@ -22,7 +22,6 @@ import { MicSource, listInputs, requestPermission, type InputDevice, type Channe
 import { createRoll } from './ui/roll';
 import { createToolbar } from './ui/toolbar';
 import { createPresets } from './ui/presets';
-import { createDiagnostics } from './ui/diagnostics';
 import { createTargetEditor } from './ui/target-editor';
 import { createChainPanel } from './ui/chain-panel';
 import { createCheckPanel, type CheckMode } from './ui/check-panel';
@@ -105,8 +104,7 @@ const rollEl = mkPanel('roll');
 const toggleRow = el('div', { class: 'tb-row' });
 const targetsEl = mkPanel('targets');
 const presetEl = mkPanel('presets');
-const diagEl = mkPanel('diagnostics');
-app.append(tbEl, rollEl, toggleRow, targetsEl, presetEl, diagEl);
+app.append(tbEl, rollEl, toggleRow, targetsEl, presetEl);
 
 const targetsChk = el('input', { type: 'checkbox', onchange: () => setTargetsEnabled(targetsChk.checked) }) as HTMLInputElement;
 toggleRow.append(el('label', { class: 'big-toggle' }, [targetsChk, el('span', {}, [' Цели и проверка попадания'])]));
@@ -195,6 +193,13 @@ const chainPanel = createChainPanel(chainBox, {
   deleteChain(id) { chains = chains.filter((c) => c.id !== id); if (!chains.length) chains = [defaultChain(uid('c'))]; if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id; persistChains(); persistUi(); chainPanel.refresh(); },
   exportChain() { downloadJson(bundle(curChain()), `${slug(curChain().name)}.chain.json`); },
   importChain() { void doImportMany(); },
+  restoreDefaults() {
+    const r = restoreDefaultsInto(chains, targets);
+    if (!byId(uiState.currentTargetId)) uiState.currentTargetId = targets[0]!.id;
+    if (!chains.some((c) => c.id === uiState.currentChainId)) uiState.currentChainId = chains[0]!.id;
+    persistTargets(); persistChains(); persistUi(); editor.refresh(); chainPanel.refresh();
+    chainPanel.setStatus(r.chains || r.targets ? `Дефолты восстановлены: +${r.chains} цепочек, +${r.targets} целей` : 'Дефолты обновлены к исходным');
+  },
   allTags: () => tagDefs,
   chainTags: () => curChain().tags,
   toggleChainTag(id) { toggleTag(curChain().tags, id); persistChains(); chainPanel.refresh(); },
@@ -240,11 +245,6 @@ const presetsUi = createPresets(presetEl, {
   importFile() { void doImportClick(); },
 });
 
-const diag = createDiagnostics(diagEl, {
-  probeStats: () => engine.probeStats(),
-  resetProbe: () => engine.resetProbe(),
-});
-
 engine.onSegment((meta) => onSegment(meta));
 engine.onDetectorHint((ms) => { if (source instanceof MicSource) source.setRefractory(ms); });
 engine.onEnd(() => { stopPlayheads(); chainPanel.setStatus('Готово'); toolbar.refresh(); endSession(); });
@@ -253,7 +253,7 @@ engine.onResult((r) => onCheckResult(r));
 // ── Первичная отрисовка ──
 targetsChk.checked = uiState.targetsEnabled;
 applyTargetsVisibility();
-syncRoll(); toolbar.refresh(); presetsUi.refresh(); editor.refresh(); chainPanel.refresh(); checkPanel.refresh(); diag.refresh();
+syncRoll(); toolbar.refresh(); presetsUi.refresh(); editor.refresh(); chainPanel.refresh(); checkPanel.refresh();
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !isTextTarget(e.target)) { e.preventDefault(); togglePlay(); }

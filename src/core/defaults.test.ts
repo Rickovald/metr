@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildDefaults, DEFAULT_CHAIN_FILES, applyDefaultMeta } from './defaults';
+import { buildDefaults, DEFAULT_CHAIN_FILES, applyDefaultMeta, restoreDefaultsInto } from './defaults';
 import { DEFAULT_TAGS } from './tags';
 import { defaultChain, type Chain } from './chain';
 import { defaultPattern } from './pattern';
@@ -98,5 +98,27 @@ describe('applyDefaultMeta — миграция на существующие д
     expect(applyDefaultMeta(chains, targets)).toBe(false);
     expect(targets[0]!.name).toBe('X');
     expect(chains[0]!.name).toBe('Y');
+  });
+});
+
+
+describe('restoreDefaultsInto — восстановление дефолтов', () => {
+  const mkT = (id: string, name: string, tags: string[]): Target => ({ id, name, pattern: defaultPattern(), tags });
+  const mkC = (id: string, name: string, tags: string[]): Chain => { const c = defaultChain(id); c.name = name; c.tags = tags; return c; };
+
+  it('добавляет недостающие, сбрасывает существующие дефолтные, не трогает чужое', () => {
+    const chains = [mkC('c-custom', 'Моя', ['x']), mkC('c-mxp1y0-1', 'испорчено', [])];
+    const targets = [mkT('t-custom', 'Моя цель', ['x']), mkT('t-mxp1y01-1', 'испорчено', [])];
+
+    const n = restoreDefaultsInto(chains, targets);
+    expect(n.chains).toBe(3);   // из 4 дефолтных одна уже была
+    expect(n.targets).toBe(25); // из 26 дефолтных одна уже была
+
+    expect(chains.find((c) => c.id === 'c-custom')!.name).toBe('Моя');       // чужое не тронуто
+    expect(targets.find((t) => t.id === 't-custom')!.name).toBe('Моя цель');
+    expect(chains.find((c) => c.id === 'c-mxp1y0-1')!.name).toBe('16-е с пропусками'); // дефолт сброшен
+    expect(targets.find((t) => t.id === 't-mxp1y01-1')!.name).toBe('16-е: Р · И т');
+    expect(chains.length).toBe(1 + 4);
+    expect(targets.length).toBe(1 + 26);
   });
 });

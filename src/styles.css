@@ -48,9 +48,11 @@ input[type="range"] { accent-color: var(--accent); }
 .master-range { width: 120px; }
 .steps-label { font-size: 12px; }
 
-.roll-scroll { overflow-x: auto; }
+.roll-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .roll-stack { position: relative; }
-.roll-base { display: block; }
+/* pan-x отдаёт горизонтальный свайп скроллу ролла, pan-y — вертикальной прокрутке страницы;
+   рисуем только по тапу — жест-скролл браузер забирает сам (см. roll.ts) */
+.roll-base { display: block; touch-action: pan-x pan-y; }
 .roll-overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
 
 .preset-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -153,3 +155,32 @@ input[type="range"] { accent-color: var(--accent); }
 .tag-sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .tag-sw.sel { border-color: var(--text); }
 .tag-label-input { width: 150px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 7px; font: inherit; }
+
+
+/* ── Мобильный формат (≤640px) ── */
+@media (max-width: 640px) {
+  .app-header { padding: 10px 12px 0; }
+  .app-header h1 { font-size: 18px; }
+  .app-header .sub { display: block; margin: 2px 0 0; }
+  #app { padding: 10px 12px 32px; gap: 10px; }
+  .panel { padding: 10px; border-radius: 10px; }
+  .tb-row { gap: 8px; margin: 5px 0; }
+
+  /* крупнее тап-таргеты */
+  .btn, .seg-btn { padding: 9px 13px; }
+  .btn-x, .chip-x { padding: 8px 11px; }
+  .big-toggle input, .inline-chk input { width: 20px; height: 20px; }
+
+  /* контролы на всю ширину, чтобы не слипались и не уезжали */
+  .bpm-range, .master-range { width: 100%; }
+  .preset-name, .tag-label-input { width: 100%; }
+  .diag-select, select { max-width: 100%; }
+
+  /* iOS не зумит поля при фокусе, если шрифт ≥16px */
+  input[type="text"], input[type="number"] { font-size: 16px; }
+  .bpm-num { width: 72px; }
+  .meter-num, .db-input { width: 60px; }
+
+  .modal { padding: 14px; max-width: 94vw; }
+  .tap-button { padding: 22px; font-size: 17px; }
+}
