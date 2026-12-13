@@ -7,3 +7,7 @@ coverage/
 dist-single/
 
 *.tsbuildinfo
+
+# проверочные/разовые сборки — не в git, чистятся локально
+dist-*/
+_trash/
